@@ -1,10 +1,7 @@
 const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 const $ = (id) => document.getElementById(id);
 const cart = new Map(JSON.parse(localStorage.getItem('cart') || '[]'));
-const SECTIONS = {
-  food: { label: 'Pains & Douceurs', categories: { pain: 'Pain', accompagnement: 'Accompagnement' } },
-  boutique: { label: 'La Boutique', categories: { boutique: 'Article de boutique' } }
-};
+let SECTIONS = {};
 const STATUS_LABELS = { nouvelle: 'À livrer', 'livrée': 'Livrée', 'annulée': 'Annulée' };
 let products = [];
 let orders = [];
@@ -17,6 +14,7 @@ let guestOk = false;
 let chats = [];
 const favorites = new Set(JSON.parse(localStorage.getItem('favorites') || '[]'));
 const HELP = {
+  services: 'Les services que tu proposes. Les clients te contactent sur WhatsApp.',
   prep: 'Ce qu\'il faut préparer pour les commandes à livrer, puis où les porter.',
   price: 'Des prix conseillés à partir de ce que tu as payé.',
   sales: 'Les articles les plus commandés, sans les commandes annulées.',
@@ -25,6 +23,7 @@ const HELP = {
   clients: 'Pour chaque client : ce qu\'il a acheté et ce qu\'il te doit. Tu décides d\'offrir un bonus ou non.',
   products: 'Ajoute ou modifie tes articles. « Masquer » retire un article de la vente sans le supprimer.',
   messages: 'Publie une annonce visible par tous, ou réponds aux discussions des clients.',
+  shopfront: 'Change le slogan, les rubriques et leurs photos.',
   settings: 'Fixe la dette maximale, ton lieu de retrait et tes zones de livraison.'
 };
 let botLog = [];
@@ -85,7 +84,7 @@ function productCard(p, list) {
       ${photos.length > 1 ? `<button type="button" class="arrow prev" data-slide="-1" aria-label="Photo précédente">&#8249;</button>
       <button type="button" class="arrow next" data-slide="1" aria-label="Photo suivante">&#8250;</button>
       <span class="counter">1 / ${photos.length}</span>` : ''}
-      <button type="button" class="heart ${favorite ? 'on' : ''}" data-fav="${p.id}" aria-pressed="${favorite}" aria-label="Favori">&#9829;</button>
+      <button type="button" class="heart ${favorite ? 'on' : ''}" data-fav="${p.id}" aria-pressed="${favorite}" aria-label="Favori"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C5 16.5 2 12.8 2 9a5 5 0 0 1 10-1 5 5 0 0 1 10 1c0 3.8-3 7.5-10 12z"/></svg></button>
       <div class="badges">${p.old_price > p.price ? '<span class="promo">Promo</span>' : ''}${isNew ? '<span class="promo new">Nouveau</span>' : ''}</div>
     </div>
     <h3 class="font-semibold">${esc(p.name)}</h3>
@@ -119,8 +118,8 @@ function shopItems(items) {
         : String(b.created_at ?? '').localeCompare(String(a.created_at ?? ''))));
 }
 
-const sectionOf = (product) => (product.category === 'boutique' ? 'boutique' : 'food');
-const goalOf = (key) => (key === 'food' ? settings.goal_food : settings.goal_shop);
+const sectionOf = (product) => product.category;
+const goalOf = (key) => SECTIONS[key]?.goal;
 const bonusLeft = (key, userId) => sum(bonuses.filter((b) => b.section === key && b.user_id === userId), (b) => b.remaining);
 
 function purchases(list, key, userId) {
@@ -188,16 +187,27 @@ function openSharedArticle() {
   const id = new URLSearchParams(location.search).get('article');
   const p = products.find((x) => x.id === id && x.available);
   if (!p) return;
-  const list = p.category === 'boutique' ? 'boutique' : 'food';
-  showTab(list);
-  $(list).querySelector(`[data-id="${p.id}"]`)?.scrollIntoView({ block: 'center' });
+  showTab(p.category);
+  $('catalog').querySelector(`[data-id="${p.id}"]`)?.scrollIntoView({ block: 'center' });
+}
+
+async function loadServices() {
+  const services = check(await db.from('services').select('*').order('created_at'));
+  const card = (item, action) => `<article class="card space-y-2">
+    <h3 class="font-display text-xl">${esc(item.title)}</h3>
+    ${item.details ? `<p class="text-sm">${esc(item.details)}</p>` : ''}
+    ${item.price_label ? `<p class="font-semibold text-accent">${esc(item.price_label)}</p>` : ''}
+    ${action}
+  </article>`;
+  $('serviceList').innerHTML = services.map((item) => card(item, `<a class="btn block text-center" target="_blank" rel="noopener" href="https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(`Bonjour, je suis intéressé par le service : ${item.title}`)}">Demander</a>`)).join('') || '<p class="text-sm">Bientôt disponible.</p>';
+  $('adminServices').innerHTML = services.map((item) => card(item, `<button type="button" class="btn-light w-full" data-unservice="${item.id}">Supprimer</button>`)).join('') || '<p>Aucun service publié.</p>';
 }
 
 function renderProducts() {
   const visible = products.filter((p) => p.available);
-  for (const list of ['pain', 'accompagnement', 'boutique', 'favoris']) {
-    let items = visible.filter((p) => (list === 'favoris' ? favorites.has(p.id) : p.category === list));
-    if (list === 'boutique') items = shopItems(items);
+  for (const list of ['catalog', 'favoris']) {
+    let items = visible.filter((p) => (list === 'favoris' ? favorites.has(p.id) : p.category === tab));
+    if (list === 'catalog') items = shopItems(items);
     const empty = list === 'favoris' ? 'Touche le cœur d\'un article pour le retrouver ici.' : 'Bientôt disponible.';
     $('list-' + list).innerHTML = items.map((p) => productCard(p, list)).join('') || `<p class="text-sm">${empty}</p>`;
   }
@@ -256,12 +266,12 @@ function renderModes() {
   const mode = $('mode').value;
   const zones = settings.zones ?? [];
   const zone = $('zone').value;
-  $('mode').innerHTML = '<option value="salle">En salle</option>'
-    + '<option value="retrait">Je passe récupérer</option>'
+  $('mode').innerHTML = '<option value="retrait">Je passe récupérer</option>'
     + '<option value="autre">Autre lieu, je l\'écris</option>'
-    + (zones.length ? '<option value="livraison">Livraison dans mon quartier</option>' : '');
+    + (zones.length ? '<option value="livraison">Livraison dans mon quartier</option>' : '')
+    + (settings.room_enabled !== false ? '<option value="salle">En salle</option>' : '');
   $('mode').value = mode;
-  if (!$('mode').value) $('mode').value = 'salle';
+  if (!$('mode').value) $('mode').value = 'retrait';
   $('zone').innerHTML = zones.map((z, i) => `<option value="${i}">${esc(z.name)} - ${z.fee} F - ${esc(z.slot)}</option>`).join('');
   if (zones[zone]) $('zone').value = zone;
   applyMode();
@@ -307,10 +317,10 @@ function answer(question) {
     const list = zones.map((z) => `${z.name} (${z.fee} F, ${z.slot})`).join(', ');
     return `Tu peux recevoir en salle, passer récupérer ou écrire un autre lieu.${list ? ` Livraison : ${list}.` : ''}`;
   }
-  if (/heure|horaire|quand|recre|ouvert|ferme/.test(q)) return `Les commandes sont ${settings.is_open ? 'ouvertes' : 'fermées'}. Récréations : 14h30 – 14h45 et 16h45 – 17h15, ou écris ton horaire.`;
+  if (/heure|horaire|quand|recre|ouvert|ferme/.test(q)) return `Les commandes sont ${settings.is_open ? 'ouvertes' : 'fermées'}. Horaires proposés : 14h30 – 14h45 et 16h45 – 17h15, ou écris le tien.`;
   if (/pay|argent|monnaie|dette|flooz|mixx|tmoney/.test(q)) return 'Le paiement se fait à la livraison.';
   if (/compte|inscri|mot de passe|connex/.test(q)) return 'Touche l\'icône en haut à droite. Le compte est facultatif.';
-  if (/command|panier|acheter/.test(q)) return 'Choisis Pains ou Boutique, ajoute au panier, puis touche le panier en bas.';
+  if (/command|panier|acheter/.test(q)) return 'Choisis une rubrique, ajoute au panier, puis touche le panier en bas.';
   if (/^(bonjour|bonsoir|salut|coucou|merci)/.test(q)) return 'Avec plaisir. Que veux-tu savoir ?';
   return null;
 }
@@ -334,12 +344,46 @@ function animate(element, name) {
   element.classList.add(name);
 }
 
+async function loadSections() {
+  const rows = check(await db.from('sections').select('*').order('position'));
+  SECTIONS = Object.fromEntries(rows.map((r) => [r.id, { ...r, label: r.name }]));
+  if (!SECTIONS[section]) section = rows[0]?.id;
+  renderSections();
+}
+
+function renderSections() {
+  const open = Object.values(SECTIONS).filter((x) => x.visible);
+  const choice = (id, label, subtitle, icon, image) => `<button type="button" data-choose="${id}">
+    ${image ? `<img src="${esc(image)}" alt="" class="cover">` : `<i data-lucide="${icon}"></i>`}
+    <strong>${esc(label)}</strong><span>${esc(subtitle)}</span></button>`;
+  $('home').innerHTML = open.map((x) => choice(x.id, x.label, x.subtitle ?? '', 'shopping-bag', x.image_url)).join('')
+    + choice('services', 'Mes services', 'À la demande', 'handshake');
+  $('tabs').innerHTML = [...open.map((x) => [x.id, x.label]), ['services', 'Services'], ['favoris', 'Favoris']]
+    .map(([id, label]) => `<button type="button" class="${id === tab ? 'btn' : 'btn-light'}" data-tab="${id}">${esc(label)}</button>`).join('');
+  $('adminSections').innerHTML = Object.values(SECTIONS).map((x) => `<article class="card space-y-2">
+    ${x.image_url ? `<img src="${esc(x.image_url)}" alt="" class="cover">` : ''}
+    <p class="font-semibold">${esc(x.label)} ${x.visible ? '' : '(masquée)'}</p>
+    <button type="button" class="btn w-full" data-edit-section="${x.id}">Modifier</button>
+  </article>`).join('');
+  lucide.createIcons();
+}
+
+function resetSectionForm() {
+  $('sectionForm').reset();
+  $('sId').value = '';
+  $('sectionFormTitle').textContent = 'Nouvelle rubrique';
+}
+
 function showTab(name) {
-  animate($(name), 'enter');
   tab = name;
+  kind = '';
+  const pane = SECTIONS[name] ? 'catalog' : name;
+  animate($(pane), 'enter');
   $('home').classList.add('hidden');
   $('tabs').classList.remove('hidden');
-  for (const id of ['food', 'boutique', 'favoris']) $(id).classList.toggle('hidden', id !== name);
+  $('search').value = '';
+  renderProducts();
+  for (const id of ['catalog', 'services', 'favoris']) $(id).classList.toggle('hidden', id !== pane);
   document.querySelectorAll('[data-tab]').forEach((b) => {
     b.className = b.dataset.tab === name ? 'btn' : 'btn-light';
   });
@@ -358,7 +402,7 @@ async function loadChat() {
   $('adminChats').innerHTML = [...new Set(chats.map((m) => m.user_id))].map((id) => {
     const account = accounts.find((a) => a.user_id === id);
     return `<article class="card space-y-2">
-      <p class="font-semibold">${esc(account?.first_name || 'Client')} - ${esc(account?.room)}</p>
+      <p class="font-semibold">${esc(account?.first_name || 'Client')} - ${esc(account?.room || account?.address || '')}</p>
       <div class="chat-log">${chats.filter((m) => m.user_id === id).map(bubble).join('')}</div>
       <form class="flex gap-2" data-reply="${id}">
         <input class="field" maxlength="300" aria-label="Réponse" required>
@@ -488,6 +532,11 @@ const momoBlock = () => (settings.momo
 
 async function loadSettings() {
   settings = check(await db.from('shop_settings').select('*').single());
+  for (const [id, key] of [['tagline', 'tagline'], ['heroTitle', 'hero_title'], ['heroAccent', 'hero_accent'], ['heroText', 'hero_text']]) {
+    if (settings[key] != null) $(id).textContent = settings[key];
+    $(id + 'Input').value = $(id).textContent;
+  }
+  $('roomEnabled').checked = settings.room_enabled !== false;
   $('status').textContent = settings.is_open ? 'Commandes ouvertes' : 'Commandes fermées';
   $('status').classList.toggle('closed', !settings.is_open);
   $('orderBtn').disabled = !settings.is_open;
@@ -496,8 +545,6 @@ async function loadSettings() {
   $('pickupPlace').value = settings.pickup_place ?? '';
   $('pickupTime').value = settings.pickup_time ?? '';
   $('zonesInput').value = (settings.zones ?? []).map((z) => `${z.name} ; ${z.fee} ; ${z.slot}`).join('\n');
-  $('goalFood').value = settings.goal_food ?? '';
-  $('goalShop').value = settings.goal_shop ?? '';
   $('cutoffNoon').value = settings.cutoff_noon?.slice(0, 5) ?? '';
   $('cutoffEvening').value = settings.cutoff_evening?.slice(0, 5) ?? '';
   $('momoInput').value = settings.momo ?? '';
@@ -536,10 +583,10 @@ function orderCard(o) {
   const place = /^(Retrait|Autre lieu|Livraison) :/.test(o.room) ? o.room : `Salle : ${o.room}`;
   const button = (attribute, label, style = 'btn-light') => `<button type="button" class="${style}" ${attribute}>${label}</button>`;
   const main = pending
-    ? button(`data-way="${o.id}"`, o.on_way ? 'En route' : "J'arrive", o.on_way ? 'btn-light' : 'btn')
-      + button(`data-order="${o.id}" data-state="livrée"`, 'Livrée', 'btn')
+    ? button(`data-order="${o.id}" data-state="livrée"`, 'Marquer livrée', 'btn big')
+      + button(`data-way="${o.id}"`, o.on_way ? 'Client prévenu' : "J'arrive")
     : delivered && rest > 0
-      ? button(`data-full="${o.id}"`, 'Tout payé', 'btn') + button(`data-pay="${o.id}"`, 'Une partie')
+      ? button(`data-full="${o.id}"`, `Tout payé (${rest} F)`, 'btn big') + button(`data-pay="${o.id}"`, 'Payé en partie')
       : '';
   const other = (pending
     ? button(`data-note="${o.id}"`, 'Écrire au client') + button(`data-order="${o.id}" data-state="annulée"`, 'Annuler')
@@ -560,7 +607,7 @@ function orderCard(o) {
     ${delivered ? `<p class="pill ${rest > 0 ? 'pill-due' : 'pill-livrée'}">${rest > 0 ? `Reste ${rest} F` : 'Payée'}</p>` : ''}
     ${o.note && pending ? `<p class="bubble">${esc(o.note)}</p>` : ''}
     ${main ? `<div class="actions">${main}</div>` : ''}
-    <div class="actions small">${other}</div>
+    <details class="more"><summary>Autres actions</summary><div class="actions small">${other}</div></details>
   </article>`;
 }
 
@@ -627,11 +674,10 @@ function renderAdmin() {
   $('summary').innerHTML = stat(mine.filter((o) => o.status === 'nouvelle').length, 'à livrer')
     + stat(`${sum(paidList, (o) => o.amount_paid)} F`, 'encaissés')
     + stat(`${sum(paidList, owed)} F`, 'à récupérer');
-  document.querySelectorAll('[data-section]').forEach((b) => {
-    const count = orders.filter((o) => o.section === b.dataset.section && o.status === 'nouvelle').length;
-    b.className = b.dataset.section === section ? 'btn' : 'btn-light';
-    b.textContent = SECTIONS[b.dataset.section].label + (count ? ` (${count})` : '');
-  });
+  $('sectionTabs').innerHTML = Object.values(SECTIONS).map((x) => {
+    const count = orders.filter((o) => o.section === x.id && o.status === 'nouvelle').length;
+    return `<button type="button" data-section="${x.id}" aria-pressed="${x.id === section}">${esc(x.label)}${count ? ` (${count})` : ''}</button>`;
+  }).join('');
 
   const shown = mine.filter((o) => filter === 'all'
     || (filter === 'unpaid' ? owed(o) > 0 : o.status === filter));
@@ -646,10 +692,11 @@ function renderAdmin() {
     .map(([name, qty], i) => `<li class="flex justify-between"><span>${i + 1}. ${esc(name)}</span><strong>${qty} vendus</strong></li>`).join('') || '<li>Aucune vente.</li>';
   $('salesList').insertAdjacentHTML('beforeend', `<li class="flex justify-between border-t pt-2"><span>Bénéfice estimé (articles avec prix d'achat)</span><strong>${profit(mine)} F</strong></li>`);
 
-  const key = section === 'food' ? 'food' : 'shop';
-  const sorted = [...accounts].sort((a, b) => b[`${key}_due`] - a[`${key}_due`]);
+  const mineOf = (id) => mine.filter((o) => o.user_id === id && o.status !== 'annulée');
+  const dueOf = (id) => sum(mineOf(id), owed);
+  const sorted = [...accounts].sort((a, b) => dueOf(b.user_id) - dueOf(a.user_id));
   $('adminAccounts').innerHTML = sorted.map((a) => {
-    const due = Number(a[`${key}_due`]);
+    const due = dueOf(a.user_id);
     let phone = String(a.phone || '').replace(/\D/g, '');
     if (phone.length === 8) phone = '228' + phone;
     const text = `Bonjour ${a.first_name || ''}, il te reste ${due} F à régler à L'Atelier de Norel (${SECTIONS[section].label}). Merci.`;
@@ -658,7 +705,7 @@ function renderAdmin() {
         <p class="text-lg font-semibold">${esc(a.first_name || 'Sans prénom')}</p>
         <span class="pill ${due ? 'pill-due' : 'pill-livrée'}">${due ? `Doit ${due} F` : 'À jour'}</span>
       </div>
-      <dl class="info"><dt>Salle</dt><dd>${esc(a.room || 'Non renseignée')}</dd><dt>Commandes</dt><dd>${a[`${key}_orders`]}</dd></dl>
+      <dl class="info">${a.room ? `<dt>Salle</dt><dd>${esc(a.room)}</dd>` : ''}<dt>Lieu</dt><dd>${esc(a.address || 'Non renseigné')}</dd><dt>Commandes</dt><dd>${mineOf(a.user_id).length}</dd></dl>
       <p>${esc(a.phone || 'Pas de numéro')}<br>${esc(a.email)}</p>
       ${loyaltySummary(a.user_id)}
       ${due ? `<button class="btn w-full" data-remind="${a.user_id}">Rappel sur le site</button>
@@ -666,17 +713,17 @@ function renderAdmin() {
     </article>`;
   }).join('') || '<p>Aucun compte client.</p>';
 
-  $('adminProducts').innerHTML = products.filter((p) => p.category in SECTIONS[section].categories).map((p) => `
+  $('adminProducts').innerHTML = products.filter((p) => p.category === section).map((p) => `
     <article class="card space-y-2">
       <div class="flex justify-between gap-2">
         <p class="font-semibold">${esc(p.name)} - ${p.price} F</p>
         <span class="pill ${p.available && p.stock !== 0 ? 'pill-livrée' : 'pill-due'}">${!p.available ? 'Masqué' : p.stock === 0 ? 'Épuisé' : p.stock === null ? 'En vente' : `Stock ${p.stock}`}</span>
       </div>
-      <div class="grid grid-cols-3 gap-2 text-sm">
-        <button class="btn-light" data-edit="${p.id}">Modifier</button>
+      <button class="btn w-full" data-edit="${p.id}">Modifier</button>
+      <details class="more"><summary>Autres actions</summary><div class="actions small">
         <button class="btn-light" data-toggle="${p.id}">${p.available ? 'Masquer' : 'Afficher'}</button>
         <button class="btn-light" data-delete="${p.id}">Supprimer</button>
-      </div>
+      </div></details>
     </article>`).join('') || '<p>Aucun produit.</p>';
 }
 
@@ -691,10 +738,13 @@ function resetProductForm() {
   editingPhotos = [];
   renderPhotoList();
   $('productForm').reset();
+  $('productForm').classList.add('hidden');
+  $('moreFields').open = false;
   $('pId').value = '';
   $('formTitle').textContent = 'Nouveau produit';
-  $('pCategory').innerHTML = Object.entries(SECTIONS[section].categories)
-    .map(([value, label]) => `<option value="${value}">${label}</option>`).join('');
+  $('pCategory').innerHTML = Object.values(SECTIONS)
+    .map((x) => `<option value="${x.id}">${esc(x.label)}</option>`).join('');
+  $('pCategory').value = section;
 }
 
 function showAdmin(visible) {
@@ -715,6 +765,10 @@ async function refreshSession() {
   $('firstName').value = profile.first_name || '';
   $('clientPhone').value = profile.phone || '';
   setRoom(profile.room);
+  $('address').value = profile.address || '';
+  if (profile.room && settings.room_enabled !== false) $('mode').value = 'salle';
+  else if (profile.address) $('mode').value = 'autre';
+  applyMode();
   await loadDebt();
 }
 
@@ -753,6 +807,10 @@ function watch() {
       }
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'shop_settings' }, loadSettings)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'sections' }, async () => {
+      await loadSections();
+      renderProducts();
+    })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, async () => {
       await loadProducts();
       renderCart();
@@ -882,7 +940,8 @@ $('orderForm').addEventListener('submit', async (event) => {
       check(await db.from('profiles').upsert({
         id: user.id,
         first_name: name,
-        ...(mode === 'salle' ? { room } : { phone })
+        ...(mode === 'salle' ? { room } : { phone }),
+        ...($('address').value.trim() && mode !== 'salle' && mode !== 'retrait' ? { address: $('address').value.trim() } : {})
       }));
     }
   } finally {
@@ -935,6 +994,21 @@ document.addEventListener('click', async (event) => {
   if (data.copy) {
     await navigator.clipboard.writeText(data.copy);
     button.textContent = 'Numéro copié';
+  }
+  if (data.unservice && confirm('Supprimer ce service ?')) {
+    check(await db.from('services').delete().eq('id', data.unservice));
+    await loadServices();
+  }
+  if (data.editSection) {
+    const x = SECTIONS[data.editSection];
+    $('sId').value = x.id;
+    $('sName').value = x.name;
+    $('sSubtitle').value = x.subtitle ?? '';
+    $('sPosition').value = x.position;
+    $('sGoal').value = x.goal ?? '';
+    $('sVisible').checked = x.visible;
+    $('sectionFormTitle').textContent = 'Modifier la rubrique';
+    $('sectionForm').scrollIntoView({ behavior: 'smooth' });
   }
   if (data.share) await share(data.share);
   if ('kind' in data) {
@@ -1032,6 +1106,12 @@ document.addEventListener('click', async (event) => {
       $('view-' + view.dataset.view).classList.toggle('hidden', view !== button);
     }
     $('viewHelp').textContent = HELP[data.view];
+    const global = ['price', 'reviews', 'settings', 'prep', 'services', 'shopfront'].includes(data.view);
+    $('sectionTabs').classList.toggle('hidden', global);
+    $('summary').classList.toggle('hidden', data.view !== 'orders');
+    const main = ['orders', 'prep', 'products'].includes(data.view);
+    $('moreMenu').classList.toggle('hidden', main);
+    $('moreBtn').setAttribute('aria-expanded', !main);
   }
   if (data.filter) {
     filter = data.filter;
@@ -1095,6 +1175,8 @@ document.addEventListener('click', async (event) => {
     const p = products.find((x) => x.id === data.edit);
     resetProductForm();
     $('formTitle').textContent = 'Modifier le produit';
+    $('productForm').classList.remove('hidden');
+    $('moreFields').open = true;
     $('pId').value = p.id;
     $('pCategory').value = p.category;
     $('pName').value = p.name;
@@ -1154,6 +1236,15 @@ $('bellBtn').addEventListener('click', () => {
   notices.forEach((n) => seen.add(n.id));
   localStorage.setItem('seen', JSON.stringify([...seen].slice(-200)));
   $('bellCount').classList.add('hidden');
+});
+$('moreBtn').addEventListener('click', () => {
+  const hidden = $('moreMenu').classList.toggle('hidden');
+  $('moreBtn').setAttribute('aria-expanded', !hidden);
+});
+$('addProduct').addEventListener('click', () => {
+  resetProductForm();
+  $('productForm').classList.remove('hidden');
+  $('pName').focus();
 });
 $('cartBar').addEventListener('click', () => $('cartDialog').showModal());
 $('guestBtn').addEventListener('click', () => {
@@ -1230,13 +1321,46 @@ $('installBtn').addEventListener('click', async () => {
 });
 navigator.serviceWorker?.register('sw.js');
 
-$('goalForm').addEventListener('submit', async (event) => {
+$('textForm').addEventListener('submit', async (event) => {
   event.preventDefault();
-  const value = (id) => ($(id).value === '' ? null : Number($(id).value));
-  check(await db.from('shop_settings').update({ goal_food: value('goalFood'), goal_shop: value('goalShop') }).eq('id', true));
+  check(await db.from('shop_settings').update({
+    tagline: $('taglineInput').value.trim(),
+    hero_title: $('heroTitleInput').value.trim(),
+    hero_accent: $('heroAccentInput').value.trim(),
+    hero_text: $('heroTextInput').value.trim(),
+    room_enabled: $('roomEnabled').checked
+  }).eq('id', true));
   await loadSettings();
-  notify('Objectifs enregistrés.');
+  notify('Textes enregistrés.');
 });
+
+$('sectionForm').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const id = $('sId').value;
+  const previous = SECTIONS[id];
+  const row = {
+    name: $('sName').value.trim(),
+    subtitle: $('sSubtitle').value.trim() || null,
+    position: Number($('sPosition').value),
+    goal: $('sGoal').value === '' ? null : Number($('sGoal').value),
+    visible: $('sVisible').checked
+  };
+  const file = $('sPhoto').files[0];
+  if (file) {
+    const path = `sections/${crypto.randomUUID()}.jpg`;
+    check(await db.storage.from('photos').upload(path, await compress(file), { contentType: 'image/jpeg' }));
+    row.image_url = db.storage.from('photos').getPublicUrl(path).data.publicUrl;
+  }
+  check(id
+    ? await db.from('sections').update(row).eq('id', id)
+    : await db.from('sections').insert({ id: `r${Date.now().toString(36)}`, ...row }));
+  if (file) await removePhoto(previous?.image_url);
+  resetSectionForm();
+  await loadSections();
+  renderAdmin();
+  notify('Rubrique enregistrée.');
+});
+$('sReset').addEventListener('click', resetSectionForm);
 
 document.addEventListener('change', ({ target }) => {
   if (!target.closest?.('.models')) return;
@@ -1259,16 +1383,30 @@ $('toolsForm').addEventListener('submit', async (event) => {
   notify('Réglages enregistrés.');
 });
 
+$('serviceForm').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  check(await db.from('services').insert({
+    title: $('serviceTitle').value.trim(),
+    details: $('serviceDetails').value.trim() || null,
+    price_label: $('servicePrice').value.trim() || null
+  }));
+  event.target.reset();
+  await loadServices();
+  notify('Service publié.');
+});
+
 async function start() {
   lucide.createIcons();
+  await loadSections();
   await loadProducts();
   renderCart();
-  await refreshSession();
   await loadSettings();
+  await refreshSession();
   renderLoyalty();
   await loadMessages();
   await loadChat();
   await loadReviews();
+  await loadServices();
   openSharedArticle();
   watch();
 }

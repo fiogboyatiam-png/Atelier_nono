@@ -41,7 +41,8 @@ $('authForm').addEventListener('submit', async (event) => {
   const profile = {
     first_name: $('firstName').value.trim(),
     room: $('room').value === 'other' ? $('otherRoom').value.trim() : $('room').value,
-    phone: $('phone').value.trim() || null
+    phone: $('phone').value.trim() || null,
+    address: $('home').value.trim() || null
   };
   const { data, error } = signup
     ? await db.auth.signUp({ email, password, options: { data: profile } })
@@ -56,7 +57,7 @@ $('authForm').addEventListener('submit', async (event) => {
   location.href = 'index.html';
 });
 
-$('room').innerHTML = '<option value="">Choisis ta salle</option>'
+$('room').innerHTML = '<option value="">Aucune salle</option>'
   + ROOMS.map((room) => `<option>${room}</option>`).join('')
   + '<option value="other">Autre salle</option>';
 

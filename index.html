@@ -32,7 +32,7 @@
     <span class="logo"><i data-lucide="sparkles"></i></span>
     <div>
       <h1 class="font-display text-xl sm:text-2xl">L'Atelier de Norel</h1>
-      <p class="tagline">Pains &amp; accessoires</p>
+      <p id="tagline" class="tagline">Pains &amp; accessoires</p>
     </div>
   </div>
   <div class="flex items-center gap-3">
@@ -52,8 +52,8 @@
 
   <div id="shop" class="space-y-8">
     <section class="hero">
-      <h2>L'art de la pause gourmande <em>&amp; des détails qui vous subliment.</em></h2>
-      <p>Précommandez vos pains et accompagnements pour la pause, ou découvrez notre sélection d'accessoires.</p>
+      <h2><span id="heroTitle">L'art de la pause gourmande</span> <em id="heroAccent">&amp; des détails qui vous subliment.</em></h2>
+      <p id="heroText">Précommandez vos gourmandises, ou découvrez notre sélection d'accessoires.</p>
     </section>
 
     <button id="installBtn" type="button" class="btn-light hidden mx-auto block">Installer l'application</button>
@@ -63,29 +63,17 @@
       <li><strong>2</strong>Ouvre ton panier en bas</li>
       <li><strong>3</strong>Valide ta commande</li>
     </ol>
-    <div id="home" class="home">
-      <button type="button" data-choose="food"><i data-lucide="croissant"></i><strong>Pains &amp; Douceurs</strong><span>Pour la pause</span></button>
-      <button type="button" data-choose="boutique"><i data-lucide="gem"></i><strong>La Boutique</strong><span>Accessoires</span></button>
-    </div>
+    <div id="home" class="home"></div>
 
-    <nav id="tabs" class="tabs hidden">
-      <button class="btn-light" data-tab="food">Pains</button>
-      <button class="btn-light" data-tab="boutique">Boutique</button>
-      <button class="btn-light" data-tab="favoris">Favoris</button>
-    </nav>
+    <nav id="tabs" class="tabs hidden"></nav>
 
     <div id="news" class="space-y-2"></div>
 
     <div>
       <div class="catalog">
-    <div id="food" class="hidden space-y-4">
-      <h2 class="font-display text-xl">Pains</h2>
-      <div id="list-pain" class="products"></div>
-      <h2 class="font-display text-xl">Accompagnements</h2>
-      <div id="list-accompagnement" class="products"></div>
-    </div>
+    <div id="services" class="hidden"><div id="serviceList" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"></div></div>
     <div id="favoris" class="hidden"><div id="list-favoris" class="products"></div></div>
-    <div id="boutique" class="hidden space-y-3">
+    <div id="catalog" class="hidden space-y-3">
       <div class="grid gap-2 sm:grid-cols-2">
         <input id="search" type="search" class="field" placeholder="Rechercher un article" aria-label="Rechercher">
         <select id="sort" class="field" aria-label="Trier">
@@ -95,7 +83,7 @@
         </select>
       </div>
       <div id="kinds" class="filters text-sm"></div>
-      <div id="list-boutique" class="products"></div>
+      <div id="list-catalog" class="products"></div>
     </div>
 
     </div>
@@ -118,20 +106,22 @@
       </div>
     </div>
 
-    <div class="grid grid-cols-2 gap-2">
-      <button type="button" class="btn" data-section="food">Pains &amp; Douceurs</button>
-      <button type="button" class="btn-light" data-section="boutique">La Boutique</button>
-    </div>
+    <div id="sectionTabs" class="filters"></div>
 
     <div id="summary" class="grid grid-cols-3 gap-2"></div>
 
-    <nav class="menu">
+    <nav class="menu menu-main">
       <button type="button" data-view="orders" aria-pressed="true"><i data-lucide="clipboard-list"></i>Commandes</button>
       <button type="button" data-view="prep" aria-pressed="false"><i data-lucide="list-checks"></i>À préparer</button>
-      <button type="button" data-view="price" aria-pressed="false"><i data-lucide="calculator"></i>Prix</button>
-      <button type="button" data-view="clients" aria-pressed="false"><i data-lucide="users"></i>Clients</button>
       <button type="button" data-view="products" aria-pressed="false"><i data-lucide="package"></i>Produits</button>
+      <button id="moreBtn" type="button" aria-expanded="false"><i data-lucide="menu"></i>Plus</button>
+    </nav>
+    <nav id="moreMenu" class="menu hidden">
+      <button type="button" data-view="clients" aria-pressed="false"><i data-lucide="users"></i>Clients</button>
+      <button type="button" data-view="shopfront" aria-pressed="false"><i data-lucide="store"></i>Vitrine</button>
+      <button type="button" data-view="services" aria-pressed="false"><i data-lucide="handshake"></i>Services</button>
       <button type="button" data-view="messages" aria-pressed="false"><i data-lucide="megaphone"></i>Messages</button>
+      <button type="button" data-view="price" aria-pressed="false"><i data-lucide="calculator"></i>Prix</button>
       <button type="button" data-view="sales" aria-pressed="false"><i data-lucide="chart-column"></i>Ventes</button>
       <button type="button" data-view="reviews" aria-pressed="false"><i data-lucide="star"></i>Avis</button>
       <button type="button" data-view="settings" aria-pressed="false"><i data-lucide="settings"></i>Réglages</button>
@@ -167,7 +157,8 @@
     </section>
 
     <section id="view-products" class="hidden space-y-3">
-      <form id="productForm" class="card space-y-2">
+      <button id="addProduct" type="button" class="btn big w-full">+ Ajouter un article</button>
+      <form id="productForm" class="card hidden space-y-2">
       <h4 id="formTitle" class="font-semibold">Nouveau produit</h4>
       <input type="hidden" id="pId">
       <label class="block">Catégorie
@@ -179,11 +170,21 @@
       <label class="block">Prix de vente en F
         <input id="pPrice" type="number" min="0" step="1" class="field" placeholder="Prix (F)" required>
       </label>
-      <label class="block">Ancien prix barré (seulement pour une promotion)
-        <input id="pCost" type="number" min="0" step="1" class="field" placeholder="Prix d'achat unitaire, visible par toi seule" aria-label="Prix d'achat">
-      <input id="pOldPrice" type="number" min="0" step="1" class="field" placeholder="Ancien prix barré, pour une promotion" aria-label="Ancien prix">
+      <label class="block">Ajouter des photos (plusieurs possibles)
+        <input id="pPhoto" type="file" accept="image/*" multiple class="field">
       </label>
-      <label class="block">Type (boutique)
+      <div id="photoList" class="flex flex-wrap gap-2"></div>
+      <label class="flex gap-2"><input id="pChoose" type="checkbox" checked> Le client choisit une photo précise (chaque photo est un modèle)</label>
+      <details id="moreFields" class="more">
+        <summary>Options : prix d'achat, promotion, couleurs, stock</summary>
+        <div class="space-y-2 pt-2">
+      <label class="block">Prix d'achat unitaire (visible par toi seule)
+        <input id="pCost" type="number" min="0" step="1" class="field" aria-label="Prix d'achat">
+      </label>
+      <label class="block">Ancien prix barré (seulement pour une promotion)
+        <input id="pOldPrice" type="number" min="0" step="1" class="field" placeholder="Ancien prix barré, pour une promotion" aria-label="Ancien prix">
+      </label>
+      <label class="block">Sous-catégorie (ex : Pains, Bijoux)
         <input id="pKind" class="field" maxlength="30" placeholder="Type : Bijoux, Foulards, Bandeaux" aria-label="Type d'article">
       </label>
       <label class="block">Couleurs, séparées par des virgules
@@ -195,15 +196,12 @@
       <label class="block">Description
         <textarea id="pDescription" class="field" placeholder="Description"></textarea>
       </label>
-      <label class="block">Ajouter des photos (plusieurs possibles)
-        <input id="pPhoto" type="file" accept="image/*" multiple class="field">
-      </label>
-      <div id="photoList" class="flex flex-wrap gap-2"></div>
-      <label class="flex gap-2"><input id="pChoose" type="checkbox" checked> Le client choisit une photo précise (chaque photo est un modèle)</label>
+        </div>
+      </details>
       <label class="flex gap-2"><input id="pAvailable" type="checkbox" checked> Disponible</label>
       <div class="flex gap-2">
         <button class="btn">Enregistrer</button>
-        <button id="newProduct" type="button" class="btn-light">Nouveau</button>
+        <button id="newProduct" type="button" class="btn-light">Annuler</button>
       </div>
     </form>
     <div id="adminProducts" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"></div>
@@ -230,22 +228,46 @@
     <section id="view-sales" class="hidden"><ol id="salesList" class="card space-y-2"></ol></section>
     <section id="view-reviews" class="hidden"><div id="adminReviews" class="grid gap-3 sm:grid-cols-2"></div></section>
 
+    <section id="view-shopfront" class="hidden space-y-3">
+      <form id="textForm" class="card space-y-2">
+        <h3 class="font-semibold">Textes de l'accueil</h3>
+        <label class="block">Sous le nom de la boutique<input id="taglineInput" class="field" maxlength="60"></label>
+        <label class="block">Slogan<input id="heroTitleInput" class="field" maxlength="80"></label>
+        <label class="block">Fin du slogan, en couleur<input id="heroAccentInput" class="field" maxlength="80"></label>
+        <label class="block">Phrase de présentation<textarea id="heroTextInput" class="field" maxlength="200"></textarea></label>
+        <label class="flex gap-2"><input id="roomEnabled" type="checkbox"> Proposer la livraison en salle (étudiants)</label>
+        <button class="btn big w-full">Enregistrer les textes</button>
+      </form>
+      <form id="sectionForm" class="card space-y-2">
+        <h3 id="sectionFormTitle" class="font-semibold">Nouvelle rubrique</h3>
+        <input id="sId" type="hidden">
+        <label class="block">Nom<input id="sName" class="field" maxlength="30" placeholder="Ex : Nourriture" required></label>
+        <label class="block">Petite phrase<input id="sSubtitle" class="field" maxlength="50"></label>
+        <label class="block">Photo<input id="sPhoto" type="file" accept="image/*" class="field"></label>
+        <label class="block">Ordre d'affichage<input id="sPosition" type="number" step="1" class="field" value="10"></label>
+        <label class="block">Objectif de fidélité, en articles (vide = aucun)<input id="sGoal" type="number" min="1" step="1" class="field"></label>
+        <label class="flex gap-2"><input id="sVisible" type="checkbox" checked> Visible par les clients</label>
+        <div class="flex gap-2"><button class="btn">Enregistrer</button><button id="sReset" type="button" class="btn-light">Nouvelle</button></div>
+      </form>
+      <div id="adminSections" class="grid gap-3 sm:grid-cols-2"></div>
+    </section>
+
+    <section id="view-services" class="hidden space-y-3">
+      <form id="serviceForm" class="card space-y-2">
+        <label class="block">Nom du service<input id="serviceTitle" class="field" maxlength="60" required></label>
+        <label class="block">Description<textarea id="serviceDetails" class="field" maxlength="300"></textarea></label>
+        <label class="block">Tarif (facultatif)<input id="servicePrice" class="field" maxlength="40" placeholder="Ex : à partir de 1000 F"></label>
+        <button class="btn big w-full">Publier le service</button>
+      </form>
+      <div id="adminServices" class="grid gap-3 sm:grid-cols-2"></div>
+    </section>
+
     <section id="view-settings" class="hidden space-y-3">
       <form id="toolsForm" class="card space-y-2">
         <h3 class="font-semibold">Heures limites et Mobile Money (vide = aucun)</h3>
         <label class="block">Commander avant, pour 14h30<input id="cutoffNoon" type="time" class="field"></label>
         <label class="block">Commander avant, pour 16h45<input id="cutoffEvening" type="time" class="field"></label>
         <label class="block">Numéro Mobile Money<input id="momoInput" type="tel" class="field" maxlength="20"></label>
-        <button class="btn">Enregistrer</button>
-      </form>
-      <form id="goalForm" class="card space-y-2">
-        <h3 class="font-semibold">Fidélité : ton objectif (vide = aucun)</h3>
-        <label class="block">Nombre de pains et accompagnements
-          <input id="goalFood" type="number" min="1" step="1" class="field">
-        </label>
-        <label class="block">Nombre d'articles de la boutique
-          <input id="goalShop" type="number" min="1" step="1" class="field">
-        </label>
         <button class="btn">Enregistrer</button>
       </form>
       <form id="deliveryForm" class="card space-y-2">
@@ -322,8 +344,8 @@
       <label class="block">Horaire
         <select id="slot" class="field">
           <option value="">Choisir un horaire</option>
-          <option value="14h30 – 14h45">Récréation 14h30 – 14h45</option>
-          <option value="16h45 – 17h15">Récréation 16h45 – 17h15</option>
+          <option value="14h30 – 14h45">14h30 – 14h45</option>
+          <option value="16h45 – 17h15">16h45 – 17h15</option>
           <option value="other">Autre horaire, je l'écris</option>
         </select>
       </label>

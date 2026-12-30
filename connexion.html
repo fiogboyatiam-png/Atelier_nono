@@ -34,10 +34,13 @@
       <label class="block">Prénom
         <input id="firstName" class="field" maxlength="60" autocomplete="given-name">
       </label>
-      <label class="block">Salle
+      <label class="block">Salle (facultatif, seulement pour les étudiants)
         <select id="room" class="field"></select>
       </label>
       <input id="otherRoom" class="field hidden" placeholder="Précise la salle" maxlength="60" aria-label="Autre salle">
+      <label class="block">Quartier ou lieu où tu habites (facultatif)
+        <input id="home" class="field" maxlength="100" autocomplete="street-address">
+      </label>
       <label class="block">Numéro de téléphone (facultatif)
         <input id="phone" type="tel" class="field" maxlength="20" autocomplete="tel">
       </label>
