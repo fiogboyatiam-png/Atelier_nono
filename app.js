@@ -12,7 +12,35 @@ let accounts = [];
 let user = null;
 let isAdmin = false;
 let section = 'food';
-let tab = 'food';
+let tab = '';
+let guestOk = false;
+let chats = [];
+const favorites = new Set(JSON.parse(localStorage.getItem('favorites') || '[]'));
+const HELP = {
+  prep: 'Ce qu\'il faut préparer pour les commandes à livrer, puis où les porter.',
+  price: 'Des prix conseillés à partir de ce que tu as payé.',
+  sales: 'Les articles les plus commandés, sans les commandes annulées.',
+  reviews: 'Un avis n\'est visible par tous qu\'après ton accord.',
+  orders: 'Chaque carte est une commande. Livre-la, touche « Marquer livrée », puis enregistre le paiement reçu.',
+  clients: 'Pour chaque client : ce qu\'il a acheté et ce qu\'il te doit. Tu décides d\'offrir un bonus ou non.',
+  products: 'Ajoute ou modifie tes articles. « Masquer » retire un article de la vente sans le supprimer.',
+  messages: 'Publie une annonce visible par tous, ou réponds aux discussions des clients.',
+  settings: 'Fixe la dette maximale, ton lieu de retrait et tes zones de livraison.'
+};
+let botLog = [];
+let human = false;
+let editingPhotos = [];
+let kind = '';
+let reviews = [];
+let installEvent = null;
+let bonuses = [];
+let costs = new Map();
+let allMessages = [];
+let notices = [];
+const seen = new Set(JSON.parse(localStorage.getItem('seen') || '[]'));
+const colorOf = (item) => [item.model ? ` - modèle ${item.model}` : '', item.color ? ` (${item.color})` : ''].join('');
+const thumbOf = (item) => (item.photo ? `<img src="${esc(item.photo)}" alt="" class="thumb-mini">` : '');
+const photosOf = (p) => [p.image_url, ...(p.images ?? [])].filter(Boolean);
 let filter = 'nouvelle';
 let myOrders = [];
 let dueSections = [];
@@ -27,6 +55,7 @@ const esc = (value) => String(value ?? '').replace(/[&<>"']/g,
   (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 function notify(text) {
+  (document.querySelector('dialog[open]') ?? document.querySelector('main')).prepend($('message'));
   $('message').textContent = text;
   $('message').classList.remove('hidden');
   $('message').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -43,41 +72,305 @@ function check({ data, error }) {
 const sum = (list, value) => list.reduce((total, item) => total + value(item), 0);
 const owed = (order) => (order.status === 'livrée' ? order.total - order.amount_paid : 0);
 
+function productCard(p, list) {
+  const photos = photosOf(p);
+  const colors = p.colors ?? [];
+  const favorite = favorites.has(p.id);
+  const isNew = p.created_at && Date.now() - new Date(p.created_at) < 14 * 864e5;
+  return `<article class="card product space-y-2" data-id="${p.id}">
+    <div class="photo">
+      ${photos.length
+        ? `<div class="slides">${photos.map((url) => `<button type="button" class="zoom" data-zoom="${p.id}" data-start="${esc(url)}" aria-label="Agrandir ${esc(p.name)}"><img src="${esc(url)}" alt="${esc(p.name)}" loading="lazy"></button>`).join('')}</div>`
+        : '<span class="no-photo"><i data-lucide="image"></i></span>'}
+      ${photos.length > 1 ? `<button type="button" class="arrow prev" data-slide="-1" aria-label="Photo précédente">&#8249;</button>
+      <button type="button" class="arrow next" data-slide="1" aria-label="Photo suivante">&#8250;</button>
+      <span class="counter">1 / ${photos.length}</span>` : ''}
+      <button type="button" class="heart ${favorite ? 'on' : ''}" data-fav="${p.id}" aria-pressed="${favorite}" aria-label="Favori">&#9829;</button>
+      <div class="badges">${p.old_price > p.price ? '<span class="promo">Promo</span>' : ''}${isNew ? '<span class="promo new">Nouveau</span>' : ''}</div>
+    </div>
+    <h3 class="font-semibold">${esc(p.name)}</h3>
+    ${p.description ? `<p class="text-xs">${esc(p.description)}</p>` : ''}
+    <p class="price">${p.old_price > p.price ? `<s>${p.old_price} F</s> ` : ''}<strong>${p.price} F</strong></p>
+    ${p.choose_photo !== false && photos.length > 1 ? `<fieldset class="models"><legend class="text-xs font-semibold">Choisis ton modèle</legend>${photos.map((url, i) => `<label><input type="radio" name="${list}-model-${p.id}" value="${esc(url)}" data-index="${i}" ${i ? '' : 'checked'}><span><img src="${esc(url)}" alt="Modèle ${i + 1}">${i + 1}</span></label>`).join('')}</fieldset>` : ''}
+    ${colors.length ? `<fieldset class="colors"><legend class="sr-only">Couleur</legend>${colors.map((c, i) => `<label><input type="radio" name="${list}-${p.id}" value="${esc(c)}" ${i ? '' : 'checked'}><span>${esc(c)}</span></label>`).join('')}</fieldset>` : ''}
+    ${p.stock !== null && p.stock > 0 ? `<p class="text-xs">Il en reste ${p.stock}</p>` : ''}
+    ${p.stock === 0 ? '<p class="soldout">Épuisé</p>' : `<button type="button" class="btn w-full" data-add="${p.id}">Ajouter au panier</button>`}
+    <button type="button" class="btn-light w-full" data-share="${p.id}">Partager</button>
+  </article>`;
+}
+
 async function loadProducts() {
   products = check(await db.from('products').select('*').order('price'));
-  for (const category of ['pain', 'accompagnement', 'boutique']) {
-    const items = products.filter((p) => p.category === category && p.available);
-    $('list-' + category).innerHTML = items.map((p) => `
-      <article class="card space-y-1">
-        ${p.image_url ? `<img src="${esc(p.image_url)}" alt="${esc(p.name)}" loading="lazy" class="aspect-square w-full rounded-xl object-cover">` : ''}
-        <h3 class="font-semibold">${esc(p.name)}</h3>
-        ${p.description ? `<p class="text-xs">${esc(p.description)}</p>` : ''}
-        <p class="text-accent">${p.price} F</p>
-        ${p.stock !== null && p.stock > 0 ? `<p class="text-xs">Il en reste ${p.stock}</p>` : ''}
-        ${p.stock === 0
-          ? '<p class="soldout">Épuisé</p>'
-          : `<button type="button" class="btn w-full" data-add="${p.id}">Ajouter</button>`}
-      </article>`).join('') || '<p class="text-sm">Bientôt disponible.</p>';
+  renderProducts();
+}
+
+function shopItems(items) {
+  const kinds = [...new Set(items.map((p) => p.kind).filter(Boolean))];
+  if (!kinds.includes(kind)) kind = '';
+  $('kinds').innerHTML = kinds.length
+    ? ['', ...kinds].map((k) => `<button type="button" data-kind="${esc(k)}" aria-pressed="${k === kind}">${esc(k || 'Tout')}</button>`).join('')
+    : '';
+  const query = plain($('search').value.trim());
+  const order = $('sort').value;
+  return items
+    .filter((p) => (!kind || p.kind === kind) && plain(`${p.name} ${p.description ?? ''} ${p.kind ?? ''}`).includes(query))
+    .sort((a, b) => (order === 'cheap' ? a.price - b.price
+      : order === 'costly' ? b.price - a.price
+        : String(b.created_at ?? '').localeCompare(String(a.created_at ?? ''))));
+}
+
+const sectionOf = (product) => (product.category === 'boutique' ? 'boutique' : 'food');
+const goalOf = (key) => (key === 'food' ? settings.goal_food : settings.goal_shop);
+const bonusLeft = (key, userId) => sum(bonuses.filter((b) => b.section === key && b.user_id === userId), (b) => b.remaining);
+
+function purchases(list, key, userId) {
+  const last = bonuses.filter((b) => b.section === key && b.user_id === userId)
+    .map((b) => b.created_at).sort().pop() ?? '';
+  const names = new Map();
+  let total = 0;
+  let recent = 0;
+  for (const order of list.filter((o) => o.section === key && o.status === 'livrée')) {
+    for (const item of order.items.filter((i) => i.pid)) {
+      names.set(item.name, (names.get(item.name) ?? 0) + item.qty);
+      total += item.qty;
+      if (order.created_at > last) recent += item.qty;
+    }
   }
+  return { names, total, recent };
+}
+
+function renderLoyalty() {
+  if (!user || isAdmin) return;
+  const lines = Object.entries(SECTIONS).flatMap(([key, { label }]) => {
+    const gift = bonusLeft(key, user.id);
+    const goal = goalOf(key);
+    const { recent } = purchases(myOrders, key, user.id);
+    return [
+      gift ? `Cadeau : ${gift} F offerts sur ta prochaine commande (${label}).` : '',
+      goal && recent ? `${label} : ${recent} sur ${goal} achats vers un bonus.` : ''
+    ].filter(Boolean);
+  });
+  $('loyalty').innerHTML = lines.map((line) => `<span class="block">${esc(line)}</span>`).join('');
+  $('loyalty').classList.toggle('hidden', !lines.length);
+}
+
+async function loadBonuses() {
+  bonuses = user ? check(await db.from('bonuses').select('*')) : [];
+}
+
+async function loadReviews() {
+  reviews = check(await db.from('reviews').select('*').order('created_at', { ascending: false }).limit(50));
+  const stars = (n) => '&#9733;'.repeat(n) + '&#9734;'.repeat(5 - n);
+  const card = (r, actions = '') => `<article class="card space-y-1">
+    <p class="text-accent">${stars(r.rating)}</p>
+    <p>${esc(r.body)}</p>
+    <p class="text-xs font-semibold">${esc(r.author)}</p>${actions}
+  </article>`;
+  $('reviewList').innerHTML = reviews.filter((r) => r.approved).slice(0, 6).map((r) => card(r)).join('') || '<p class="text-sm">Pas encore d\'avis.</p>';
+  $('reviewForm').classList.toggle('hidden', !user || isAdmin);
+  $('adminReviews').innerHTML = reviews.map((r) => card(r, `<div class="flex gap-2">
+    ${r.approved ? '<span class="pill pill-livrée">Publié</span>' : `<button type="button" class="btn" data-approve="${r.id}">Publier</button>`}
+    <button type="button" class="btn-light" data-unreview="${r.id}">Supprimer</button></div>`)).join('') || '<p>Aucun avis.</p>';
+}
+
+async function share(id) {
+  const p = products.find((x) => x.id === id);
+  const url = new URL(`index.html?article=${id}`, location.href).href;
+  const text = `${p.name} à ${p.price} F chez L'Atelier de Norel`;
+  if (navigator.share) {
+    await navigator.share({ title: p.name, text, url }).catch(() => {});
+  } else {
+    window.open(`https://wa.me/?text=${encodeURIComponent(`${text} : ${url}`)}`, '_blank', 'noopener');
+  }
+}
+
+function openSharedArticle() {
+  const id = new URLSearchParams(location.search).get('article');
+  const p = products.find((x) => x.id === id && x.available);
+  if (!p) return;
+  const list = p.category === 'boutique' ? 'boutique' : 'food';
+  showTab(list);
+  $(list).querySelector(`[data-id="${p.id}"]`)?.scrollIntoView({ block: 'center' });
+}
+
+function renderProducts() {
+  const visible = products.filter((p) => p.available);
+  for (const list of ['pain', 'accompagnement', 'boutique', 'favoris']) {
+    let items = visible.filter((p) => (list === 'favoris' ? favorites.has(p.id) : p.category === list));
+    if (list === 'boutique') items = shopItems(items);
+    const empty = list === 'favoris' ? 'Touche le cœur d\'un article pour le retrouver ici.' : 'Bientôt disponible.';
+    $('list-' + list).innerHTML = items.map((p) => productCard(p, list)).join('') || `<p class="text-sm">${empty}</p>`;
+  }
+  lucide.createIcons();
 }
 
 function renderCart() {
   const lines = [];
+  const used = new Map();
   let total = 0;
-  for (const [id, wanted] of cart) {
+  let count = 0;
+  for (const [key, wanted] of cart) {
+    const [id, color = '', photo = ''] = key.split('|');
     const p = products.find((x) => x.id === id && x.available);
-    if (!p || p.stock === 0) {
-      cart.delete(id);
+    const qty = p ? Math.min(wanted, (p.stock ?? 20) - (used.get(id) ?? 0)) : 0;
+    if (qty <= 0) {
+      cart.delete(key);
       continue;
     }
-    const qty = Math.min(wanted, p.stock ?? wanted);
-    cart.set(id, qty);
+    cart.set(key, qty);
+    used.set(id, (used.get(id) ?? 0) + qty);
     total += p.price * qty;
-    lines.push(`<li class="flex justify-between py-1"><span>${qty} x ${esc(p.name)}</span>
-      <button type="button" class="text-accent" data-remove="${id}">Retirer 1</button></li>`);
+    count += qty;
+    lines.push(`<li class="flex justify-between py-1"><span>${thumbOf({ photo })}${qty} x ${esc(p.name)}${esc(colorOf({ color, model: photo ? photosOf(p).indexOf(photo) + 1 : 0 }))}</span>
+      <button type="button" class="text-accent" data-remove="${esc(key)}">Retirer 1</button></li>`);
   }
   localStorage.setItem('cart', JSON.stringify([...cart]));
+  if (user && !isAdmin) {
+    for (const key of Object.keys(SECTIONS)) {
+      const amount = sum([...cart], ([entry, qty]) => {
+        const p = products.find((x) => x.id === entry.split('|')[0]);
+        return p && sectionOf(p) === key ? p.price * qty : 0;
+      });
+      const discount = Math.min(amount, bonusLeft(key, user.id));
+      if (discount) {
+        total -= discount;
+        lines.push(`<li class="flex justify-between py-1"><span>Bonus (${SECTIONS[key].label})</span><span>-${discount} F</span></li>`);
+      }
+    }
+  }
+  const fee = count ? zoneFee() : 0;
+  if (fee) {
+    total += fee;
+    lines.push(`<li class="flex justify-between py-1"><span>Frais de livraison</span><span>${fee} F</span></li>`);
+  }
   $('cart').innerHTML = lines.join('') + `<li class="font-semibold">Total : ${total} F</li>`;
+  $('cartBar').textContent = `Voir mon panier (${count}) - ${total} F`;
+  $('cartBar').classList.toggle('hidden', !count || !$('admin').classList.contains('hidden'));
+}
+
+function zoneFee() {
+  return $('mode').value === 'livraison' ? settings.zones?.[$('zone').value]?.fee ?? 0 : 0;
+}
+
+function renderModes() {
+  const mode = $('mode').value;
+  const zones = settings.zones ?? [];
+  const zone = $('zone').value;
+  $('mode').innerHTML = '<option value="salle">En salle</option>'
+    + '<option value="retrait">Je passe récupérer</option>'
+    + '<option value="autre">Autre lieu, je l\'écris</option>'
+    + (zones.length ? '<option value="livraison">Livraison dans mon quartier</option>' : '');
+  $('mode').value = mode;
+  if (!$('mode').value) $('mode').value = 'salle';
+  $('zone').innerHTML = zones.map((z, i) => `<option value="${i}">${esc(z.name)} - ${z.fee} F - ${esc(z.slot)}</option>`).join('');
+  if (zones[zone]) $('zone').value = zone;
+  applyMode();
+}
+
+function applyMode() {
+  const mode = $('mode').value;
+  const written = mode === 'autre' || mode === 'livraison';
+  $('roomFields').classList.toggle('hidden', mode !== 'salle');
+  $('zoneFields').classList.toggle('hidden', mode !== 'livraison');
+  $('slotFields').classList.toggle('hidden', mode === 'livraison');
+  $('address').classList.toggle('hidden', !written);
+  $('address').placeholder = mode === 'autre' ? 'Où veux-tu recevoir ta commande ?' : 'Repère pour te trouver';
+  $('phoneField').classList.toggle('hidden', mode === 'salle');
+  $('modeInfo').classList.toggle('hidden', mode !== 'retrait');
+  $('modeInfo').textContent = settings.pickup_place
+    ? `Retrait : ${settings.pickup_place} ${settings.pickup_time ?? ''}`
+    : 'Tu viens récupérer ta commande à l\'horaire choisi.';
+  $('room').required = mode === 'salle';
+  $('slot').required = mode !== 'livraison';
+  $('otherSlot').required = mode !== 'livraison' && $('slot').value === 'other';
+  $('otherSlot').classList.toggle('hidden', $('slot').value !== 'other');
+  $('otherRoom').required = mode === 'salle' && $('room').value === 'other';
+  $('address').required = written;
+  $('clientPhone').required = mode !== 'salle';
+  renderCart();
+}
+
+const plain = (text) => text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+function answer(question) {
+  const q = plain(question);
+  const onSale = products.filter((p) => p.available && p.stock !== 0);
+  const named = onSale.filter((p) => q.includes(plain(p.name)));
+  const zones = settings.zones ?? [];
+  if (named.length) {
+    return named.map((p) => `${p.name} : ${p.price} F${p.colors?.length ? `, couleurs : ${p.colors.join(', ')}` : ''}${p.stock ? `, il en reste ${p.stock}` : ''}.`).join(' ');
+  }
+  if (/annul/.test(q)) return 'Avec un compte, ouvre « Voir mes commandes » et annule tant que la commande est en attente.';
+  if (/prix|combien|tarif|coute/.test(q)) return onSale.map((p) => `${p.name} : ${p.price} F`).join(', ') || 'Aucun article pour le moment.';
+  if (/dispo|reste|stock|fini|vend|article|couleur/.test(q)) return onSale.length ? `Disponible : ${onSale.map((p) => p.name).join(', ')}.` : 'Tout est épuisé pour le moment.';
+  if (/livr|quartier|zone|retrait|recuper|salle|ou /.test(q)) {
+    const list = zones.map((z) => `${z.name} (${z.fee} F, ${z.slot})`).join(', ');
+    return `Tu peux recevoir en salle, passer récupérer ou écrire un autre lieu.${list ? ` Livraison : ${list}.` : ''}`;
+  }
+  if (/heure|horaire|quand|recre|ouvert|ferme/.test(q)) return `Les commandes sont ${settings.is_open ? 'ouvertes' : 'fermées'}. Récréations : 14h30 – 14h45 et 16h45 – 17h15, ou écris ton horaire.`;
+  if (/pay|argent|monnaie|dette|flooz|mixx|tmoney/.test(q)) return 'Le paiement se fait à la livraison.';
+  if (/compte|inscri|mot de passe|connex/.test(q)) return 'Touche l\'icône en haut à droite. Le compte est facultatif.';
+  if (/command|panier|acheter/.test(q)) return 'Choisis Pains ou Boutique, ajoute au panier, puis touche le panier en bas.';
+  if (/^(bonjour|bonsoir|salut|coucou|merci)/.test(q)) return 'Avec plaisir. Que veux-tu savoir ?';
+  return null;
+}
+
+async function ask(question) {
+  const reply = human ? null : answer(question);
+  if (reply) {
+    botLog.push({ body: question, mine: true }, { body: reply, mine: false });
+  } else if (user) {
+    await sendChat(question);
+    botLog.push({ body: 'Ton message est envoyé à Norel. Sa réponse s\'affichera ici.', mine: false });
+  } else {
+    botLog.push({ body: question, mine: true }, { body: 'Pour parler à Norel, touche « Écrire sur WhatsApp » ou crée un compte.', mine: false });
+  }
+  await loadChat();
+}
+
+function animate(element, name) {
+  element.classList.remove(name);
+  void element.offsetWidth;
+  element.classList.add(name);
+}
+
+function showTab(name) {
+  animate($(name), 'enter');
+  tab = name;
+  $('home').classList.add('hidden');
+  $('tabs').classList.remove('hidden');
+  for (const id of ['food', 'boutique', 'favoris']) $(id).classList.toggle('hidden', id !== name);
+  document.querySelectorAll('[data-tab]').forEach((b) => {
+    b.className = b.dataset.tab === name ? 'btn' : 'btn-light';
+  });
+}
+
+async function loadChat() {
+  chats = user ? check(await db.from('chat_messages').select('*').order('created_at')) : [];
+  const bubble = (m) => `<p class="bubble ${m.from_admin === isAdmin ? 'mine' : ''}">${esc(m.body)}</p>`;
+  if (!isAdmin) {
+    const local = botLog.map((m) => `<p class="bubble ${m.mine ? 'mine' : ''}">${esc(m.body)}</p>`);
+    $('chatLog').innerHTML = '<p class="bubble">Bonjour, pose ta question ou touche un bouton.</p>'
+      + chats.map(bubble).join('') + local.join('');
+    $('chatLog').scrollTop = $('chatLog').scrollHeight;
+    return;
+  }
+  $('adminChats').innerHTML = [...new Set(chats.map((m) => m.user_id))].map((id) => {
+    const account = accounts.find((a) => a.user_id === id);
+    return `<article class="card space-y-2">
+      <p class="font-semibold">${esc(account?.first_name || 'Client')} - ${esc(account?.room)}</p>
+      <div class="chat-log">${chats.filter((m) => m.user_id === id).map(bubble).join('')}</div>
+      <form class="flex gap-2" data-reply="${id}">
+        <input class="field" maxlength="300" aria-label="Réponse" required>
+        <button class="btn">Répondre</button>
+      </form>
+    </article>`;
+  }).join('') || '<p>Aucune discussion.</p>';
+}
+
+async function sendChat(body, userId = user.id) {
+  check(await db.from('chat_messages').insert({ user_id: userId, from_admin: isAdmin, body }));
+  await loadChat();
 }
 
 function selectedRoom() {
@@ -104,8 +397,9 @@ function notice(message, title = TONES[message.tone].title, action = '') {
 
 async function loadMessages() {
   const messages = check(await db.from('announcements').select('*').order('created_at', { ascending: false }).limit(50));
-  const visible = messages.filter((m) => m.section === tab
-    && (!m.user_id || (m.user_id === user?.id && dueSections.includes(m.section))));
+  allMessages = messages;
+  renderNotifications();
+  const visible = messages.filter((m) => m.section === tab && !m.user_id);
   $('news').innerHTML = visible.map((m) => notice(m)).join('');
   lucide.createIcons();
   if (!isAdmin) return;
@@ -124,24 +418,73 @@ async function loadDebt() {
     .map(([key, { label }]) => ({ key, label, due: sum(mine.filter((o) => o.section === key), owed) }))
     .filter((part) => part.due > 0);
   dueSections = parts.map((part) => part.key);
-  $('debt').textContent = `Il te reste à régler : ${parts.map((p) => `${p.due} F (${p.label})`).join(', ')}.`;
-  $('debt').classList.toggle('hidden', !parts.length);
   myOrders = mine;
-  $('history').classList.toggle('hidden', !mine.length);
+  await loadBonuses();
+  renderLoyalty();
+  renderNotifications();
+  renderCart();
+  $('ordersBtn').classList.toggle('hidden', !mine.length);
   $('historyList').innerHTML = mine.map((o) => `
     <article class="card space-y-2">
       <div class="flex items-center justify-between gap-2">
         <p class="font-semibold">${new Date(o.created_at).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
         <span class="pill pill-${o.status}">${o.status === 'nouvelle' ? 'En attente' : STATUS_LABELS[o.status]}</span>
       </div>
-      <ul class="text-sm">${o.items.map((i) => `<li class="flex justify-between"><span>${i.qty} x ${esc(i.name)}</span><span>${i.qty * i.price} F</span></li>`).join('')}</ul>
+      ${tracking(o)}
+      <ul class="text-sm">${o.items.map((i) => `<li class="flex justify-between"><span>${thumbOf(i)}${i.qty} x ${esc(i.name)}${esc(colorOf(i))}</span><span>${i.qty * i.price} F</span></li>`).join('')}</ul>
       <p class="flex justify-between border-t border-ink/10 pt-2 font-semibold"><span>Total</span><span>${o.total} F</span></p>
-      ${o.status === 'annulée' ? '' : o.amount_paid >= o.total
-        ? '<p class="pill pill-livrée">Payée</p>'
-        : `<p class="pill pill-due">Payé ${o.amount_paid} F, reste ${o.total - o.amount_paid} F</p>`}
+      ${o.status === 'annulée' ? '' : o.status === 'livrée' && o.amount_paid < o.total
+        ? `<p class="balance balance-due">Reste à payer<strong>${o.total - o.amount_paid} F</strong></p>`
+        : o.amount_paid >= o.total
+          ? '<p class="balance balance-ok">Reste à payer<strong>0 F</strong></p>'
+          : `<p class="balance">À payer à la livraison<strong>${o.total - o.amount_paid} F</strong></p>`}
+      ${o.status !== 'annulée' && o.amount_paid < o.total ? momoBlock() : ''}
+      ${o.status === 'nouvelle' ? `<button type="button" class="btn w-full" data-nudge="${o.id}">Relancer</button>
+      <button type="button" class="btn-light w-full" data-cancel="${o.id}">Annuler ma commande</button>` : ''}
       <button type="button" class="btn-light w-full" data-again="${o.id}">Commander à nouveau</button>
     </article>`).join('');
 }
+
+const shortDate = (value) => new Date(value).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+const itemsText = (order) => order.items.filter((i) => i.pid).map((i) => `${i.qty} x ${i.name}`).join(', ');
+
+function renderNotifications() {
+  const client = user && !isAdmin;
+  $('bellBtn').classList.toggle('hidden', !client);
+  if (!client) return;
+  notices = [];
+  for (const o of myOrders) {
+    if (o.status === 'nouvelle' && (o.on_way || o.note)) {
+      notices.push({ id: `track-${o.id}-${o.on_way}-${o.note}`, tone: 'good', title: o.on_way ? "J'arrive avec ta commande" : 'Message sur ta commande', body: o.note || itemsText(o) });
+    }
+    if (owed(o) > 0) {
+      notices.push({ id: `debt-${o.id}-${owed(o)}`, tone: 'bad', title: `Il te reste ${owed(o)} F à payer`, body: `${itemsText(o)} (commande du ${shortDate(o.created_at)})` });
+    }
+  }
+  for (const m of allMessages.filter((x) => x.user_id === user.id && dueSections.includes(x.section))) {
+    notices.push({ id: `msg-${m.id}`, tone: 'bad', title: 'Rappel de Norel', body: m.body });
+  }
+  for (const b of bonuses.filter((x) => x.user_id === user.id && x.remaining > 0)) {
+    notices.push({ id: `bonus-${b.id}`, tone: 'good', title: 'Tu as un bonus', body: `${b.remaining} F offerts sur ta prochaine commande.` });
+  }
+  const unread = notices.filter((n) => !seen.has(n.id)).length;
+  $('bellCount').textContent = unread;
+  $('bellCount').classList.toggle('hidden', !unread);
+  $('bellList').innerHTML = notices.map((n) => `<div class="notice notice-${n.tone}">
+    <div class="min-w-0 flex-1"><p class="notice-title">${esc(n.title)}</p><p class="notice-body">${esc(n.body)}</p></div>
+  </div>`).join('') || '<p>Rien de nouveau.</p>';
+}
+
+function tracking(order) {
+  if (order.status === 'annulée') return '';
+  const step = order.status === 'livrée' ? 3 : order.on_way ? 2 : 1;
+  return `<ol class="track">${['Reçue', 'En route', 'Livrée'].map((label, i) => `<li class="${i < step ? 'done' : ''}">${label}</li>`).join('')}</ol>
+    ${order.note && order.status === 'nouvelle' ? `<p class="bubble">${esc(order.note)}</p>` : ''}`;
+}
+
+const momoBlock = () => (settings.momo
+  ? `<p class="balance">Mobile Money<button type="button" class="btn-light" data-copy="${esc(settings.momo)}">${esc(settings.momo)} - copier</button></p>`
+  : '');
 
 async function loadSettings() {
   settings = check(await db.from('shop_settings').select('*').single());
@@ -150,13 +493,124 @@ async function loadSettings() {
   $('orderBtn').disabled = !settings.is_open;
   $('openBtn').textContent = settings.is_open ? 'Fermer les commandes' : 'Ouvrir les commandes';
   $('debtLimit').value = settings.debt_limit ?? '';
+  $('pickupPlace').value = settings.pickup_place ?? '';
+  $('pickupTime').value = settings.pickup_time ?? '';
+  $('zonesInput').value = (settings.zones ?? []).map((z) => `${z.name} ; ${z.fee} ; ${z.slot}`).join('\n');
+  $('goalFood').value = settings.goal_food ?? '';
+  $('goalShop').value = settings.goal_shop ?? '';
+  $('cutoffNoon').value = settings.cutoff_noon?.slice(0, 5) ?? '';
+  $('cutoffEvening').value = settings.cutoff_evening?.slice(0, 5) ?? '';
+  $('momoInput').value = settings.momo ?? '';
+  $('doneMomo').innerHTML = momoBlock();
+  renderModes();
 }
 
 async function loadAdmin() {
   orders = check(await db.from('orders').select('*').order('created_at', { ascending: false }));
   accounts = check(await db.rpc('admin_accounts'));
+  costs = new Map(check(await db.from('product_costs').select('*')).map((c) => [c.product_id, c.cost]));
+  await loadBonuses();
   renderAdmin();
   await loadMessages();
+  await loadChat();
+}
+
+function loyaltySummary(userId) {
+  const { names, total, recent } = purchases(orders.filter((o) => o.user_id === userId), section, userId);
+  const goal = goalOf(section);
+  const gift = bonusLeft(section, userId);
+  return `<div class="recap">
+    <p class="font-semibold">Achats livrés : ${total}</p>
+    <ul>${[...names].map(([name, qty]) => `<li>${qty} x ${esc(name)}</li>`).join('')}</ul>
+    <p>Depuis le dernier bonus : ${recent}${goal ? ` sur ${goal}` : ''}</p>
+    ${goal && recent >= goal ? '<p class="pill pill-livrée">Objectif atteint</p>' : ''}
+    ${gift ? `<p class="pill pill-nouvelle">Bonus en attente : ${gift} F</p>` : ''}
+  </div>
+  <button type="button" class="btn w-full" data-gift="${userId}">Offrir un bonus</button>`;
+}
+
+function orderCard(o) {
+  const rest = o.total - o.amount_paid;
+  const pending = o.status === 'nouvelle';
+  const delivered = o.status === 'livrée';
+  const place = /^(Retrait|Autre lieu|Livraison) :/.test(o.room) ? o.room : `Salle : ${o.room}`;
+  const button = (attribute, label, style = 'btn-light') => `<button type="button" class="${style}" ${attribute}>${label}</button>`;
+  const main = pending
+    ? button(`data-way="${o.id}"`, o.on_way ? 'En route' : "J'arrive", o.on_way ? 'btn-light' : 'btn')
+      + button(`data-order="${o.id}" data-state="livrée"`, 'Livrée', 'btn')
+    : delivered && rest > 0
+      ? button(`data-full="${o.id}"`, 'Tout payé', 'btn') + button(`data-pay="${o.id}"`, 'Une partie')
+      : '';
+  const other = (pending
+    ? button(`data-note="${o.id}"`, 'Écrire au client') + button(`data-order="${o.id}" data-state="annulée"`, 'Annuler')
+    : button(`data-order="${o.id}" data-state="nouvelle"`, 'Remettre à livrer'))
+    + (o.amount_paid ? button(`data-unpay="${o.id}"`, 'Effacer le paiement') : '');
+  return `<article class="card ticket ticket-${o.status}">
+    <header>
+      <span class="avatar">${esc(o.customer_name.charAt(0).toUpperCase())}</span>
+      <div class="min-w-0 flex-1">
+        <p class="text-lg font-semibold">${esc(o.customer_name)}</p>
+        <p class="text-xs">${shortDate(o.created_at)}${o.user_id ? '' : ' - sans compte'}</p>
+      </div>
+      <span class="pill pill-${o.status}">${STATUS_LABELS[o.status]}</span>
+    </header>
+    <p class="where"><strong>${esc(place)}</strong><span>${esc(o.recess_slot)}</span>${o.phone ? `<a href="tel:${esc(o.phone)}">${esc(o.phone)}</a>` : ''}</p>
+    <ul class="lines">${o.items.map((i) => `<li>${thumbOf(i)}<span>${i.qty} x ${esc(i.name)}${esc(colorOf(i))}</span><strong>${i.qty * i.price} F</strong></li>`).join('')}</ul>
+    <p class="total"><span>Total</span><strong>${o.total} F</strong></p>
+    ${delivered ? `<p class="pill ${rest > 0 ? 'pill-due' : 'pill-livrée'}">${rest > 0 ? `Reste ${rest} F` : 'Payée'}</p>` : ''}
+    ${o.note && pending ? `<p class="bubble">${esc(o.note)}</p>` : ''}
+    ${main ? `<div class="actions">${main}</div>` : ''}
+    <div class="actions small">${other}</div>
+  </article>`;
+}
+
+function renderPrep() {
+  const pending = orders.filter((o) => o.status === 'nouvelle');
+  const slots = [...new Set(pending.map((o) => o.recess_slot))].sort();
+  $('prepList').innerHTML = slots.map((slot) => {
+    const list = pending.filter((o) => o.recess_slot === slot);
+    const totals = new Map();
+    for (const item of list.flatMap((o) => o.items).filter((i) => i.pid)) {
+      const label = `${item.name}${colorOf(item)}`;
+      totals.set(label, (totals.get(label) ?? 0) + item.qty);
+    }
+    const places = list.map((o) => `<li><strong>${esc(o.room)}</strong> - ${esc(o.customer_name)} : ${esc(o.items.filter((i) => i.pid).map((i) => `${i.qty} x ${i.name}${colorOf(i)}`).join(', '))}</li>`).sort();
+    return `<article class="card space-y-2">
+      <h3 class="font-display text-xl">${esc(slot)}</h3>
+      <ul class="lines">${[...totals].map(([name, qty]) => `<li><span>${esc(name)}</span><strong>${qty}</strong></li>`).join('')}</ul>
+      <p class="font-semibold">À livrer</p>
+      <ul class="space-y-1 text-sm">${places.join('')}</ul>
+    </article>`;
+  }).join('') || '<p>Rien à préparer.</p>';
+}
+
+function profit(list) {
+  let total = 0;
+  for (const item of list.filter((o) => o.status === 'livrée').flatMap((o) => o.items)) {
+    if (costs.has(item.pid)) total += item.qty * (item.price - costs.get(item.pid));
+  }
+  return total;
+}
+
+function suggestPrices() {
+  const unit = (Number($('lotCost').value) + Number($('lotExtra').value)) / Number($('lotQty').value);
+  const market = Number($('marketPrice').value);
+  const round = (value) => Math.ceil(value / 25) * 25;
+  const options = [['Prix d\'appel', 1.3], ['Prix conseillé', 1.5], ['Prix élevé', 1.8]].map(([label, factor]) => {
+    const price = round(unit * factor);
+    const note = !market ? '' : price > market ? 'au-dessus des autres' : price < market ? 'moins cher que les autres' : 'comme les autres';
+    return `<article class="card"><p class="font-semibold">${label} : ${price} F</p>
+      <p class="text-sm">Tu gagnes ${Math.round(price - unit)} F par article ${note ? `- ${note}` : ''}</p></article>`;
+  });
+  const kindName = plain($('priceKind').value.trim());
+  const similar = new Set(products.filter((p) => kindName && plain(p.kind ?? '') === kindName).map((p) => p.id));
+  const sold = orders.filter((o) => o.status === 'livrée').flatMap((o) => o.items).filter((i) => similar.has(i.pid));
+  const count = sum(sold, (i) => i.qty);
+  const history = count
+    ? `Tes ventes de ce type : ${count} articles, à ${Math.round(sum(sold, (i) => i.qty * i.price) / count)} F en moyenne.`
+    : 'Pas encore de ventes de ce type pour comparer.';
+  const warning = market && market <= unit ? '<p class="notice notice-bad">Les autres vendent moins cher que ton coût : évite d\'en racheter à ce prix.</p>' : '';
+  $('priceResult').innerHTML = `<p class="card">Chaque article te coûte ${Math.round(unit)} F.</p>${warning}${options.join('')}<p class="card text-sm">${history}</p>`;
 }
 
 const stat = (value, label) => `<div class="card stat"><strong>${value}</strong><span>${label}</span></div>`;
@@ -168,6 +622,7 @@ function renderAdmin() {
   $('globalSummary').textContent = `Les deux parties : ${sum(active, (o) => o.amount_paid)} F encaissés, ${sum(active, owed)} F à récupérer.`;
 
   const mine = orders.filter((o) => o.section === section);
+  $('viewHelp').textContent = HELP[document.querySelector('[data-view][aria-pressed="true"]').dataset.view];
   const paidList = mine.filter((o) => o.status !== 'annulée');
   $('summary').innerHTML = stat(mine.filter((o) => o.status === 'nouvelle').length, 'à livrer')
     + stat(`${sum(paidList, (o) => o.amount_paid)} F`, 'encaissés')
@@ -180,27 +635,16 @@ function renderAdmin() {
 
   const shown = mine.filter((o) => filter === 'all'
     || (filter === 'unpaid' ? owed(o) > 0 : o.status === filter));
-  $('adminOrders').innerHTML = shown.slice(0, 100).map((o) => `
-    <article class="card space-y-2">
-      <div class="flex justify-between gap-2">
-        <div>
-          <p class="text-lg font-semibold">${esc(o.customer_name)}</p>
-          <p class="text-sm">${esc(o.room)} - ${esc(o.recess_slot)}</p>
-        </div>
-        <span class="pill pill-${o.status}">${STATUS_LABELS[o.status]}</span>
-      </div>
-      <ul>${o.items.map((i) => `<li>${i.qty} x ${esc(i.name)}</li>`).join('')}</ul>
-      <p class="text-xs">${new Date(o.created_at).toLocaleString('fr-FR')}</p>
-      <p class="font-semibold">Total ${o.total} F ${o.status === 'annulée' ? '' : o.amount_paid >= o.total ? '- payé' : `- reste ${o.total - o.amount_paid} F`}</p>
-      <div class="grid gap-2">
-        ${o.status === 'nouvelle' ? `<button class="btn" data-order="${o.id}" data-state="livrée">Marquer livrée</button>` : ''}
-        ${o.status !== 'annulée' && o.amount_paid < o.total ? `<button class="btn" data-full="${o.id}">Tout payé</button>
-        <button class="btn-light" data-pay="${o.id}">Paiement partiel</button>` : ''}
-        ${o.status === 'nouvelle' ? `<button class="btn-light" data-order="${o.id}" data-state="annulée">Annuler la commande</button>` : ''}
-        ${o.status !== 'nouvelle' ? `<button class="btn-light" data-order="${o.id}" data-state="nouvelle">Remettre à livrer</button>` : ''}
-        ${o.amount_paid ? `<button class="btn-light" data-unpay="${o.id}">Effacer le paiement</button>` : ''}
-      </div>
-    </article>`).join('') || '<p>Aucune commande ici.</p>';
+  $('adminOrders').innerHTML = shown.slice(0, 100).map(orderCard).join('') || '<p>Aucune commande ici.</p>';
+
+  renderPrep();
+  const sold = new Map();
+  for (const item of paidList.flatMap((o) => o.items).filter((i) => i.pid)) {
+    sold.set(item.name, (sold.get(item.name) ?? 0) + item.qty);
+  }
+  $('salesList').innerHTML = [...sold].sort((a, b) => b[1] - a[1]).slice(0, 10)
+    .map(([name, qty], i) => `<li class="flex justify-between"><span>${i + 1}. ${esc(name)}</span><strong>${qty} vendus</strong></li>`).join('') || '<li>Aucune vente.</li>';
+  $('salesList').insertAdjacentHTML('beforeend', `<li class="flex justify-between border-t pt-2"><span>Bénéfice estimé (articles avec prix d'achat)</span><strong>${profit(mine)} F</strong></li>`);
 
   const key = section === 'food' ? 'food' : 'shop';
   const sorted = [...accounts].sort((a, b) => b[`${key}_due`] - a[`${key}_due`]);
@@ -214,8 +658,9 @@ function renderAdmin() {
         <p class="text-lg font-semibold">${esc(a.first_name || 'Sans prénom')}</p>
         <span class="pill ${due ? 'pill-due' : 'pill-livrée'}">${due ? `Doit ${due} F` : 'À jour'}</span>
       </div>
-      <p>${esc(a.room)} - ${a[`${key}_orders`]} commandes</p>
+      <dl class="info"><dt>Salle</dt><dd>${esc(a.room || 'Non renseignée')}</dd><dt>Commandes</dt><dd>${a[`${key}_orders`]}</dd></dl>
       <p>${esc(a.phone || 'Pas de numéro')}<br>${esc(a.email)}</p>
+      ${loyaltySummary(a.user_id)}
       ${due ? `<button class="btn w-full" data-remind="${a.user_id}">Rappel sur le site</button>
       <a class="btn-light block text-center" target="_blank" rel="noopener" href="https://wa.me/${phone}?text=${encodeURIComponent(text)}">Rappel sur WhatsApp</a>` : ''}
     </article>`;
@@ -235,7 +680,16 @@ function renderAdmin() {
     </article>`).join('') || '<p>Aucun produit.</p>';
 }
 
+function renderPhotoList() {
+  $('photoList').innerHTML = editingPhotos.map((url) => `<figure class="text-center">
+      <img src="${esc(url)}" alt="" class="thumb">
+      <button type="button" class="text-accent text-xs" data-remove-photo="${esc(url)}">Retirer</button>
+    </figure>`).join('');
+}
+
 function resetProductForm() {
+  editingPhotos = [];
+  renderPhotoList();
   $('productForm').reset();
   $('pId').value = '';
   $('formTitle').textContent = 'Nouveau produit';
@@ -246,6 +700,9 @@ function resetProductForm() {
 function showAdmin(visible) {
   $('admin').classList.toggle('hidden', !visible);
   $('shop').classList.toggle('hidden', visible);
+  $('chatBtn').classList.toggle('hidden', visible);
+  $('chat').classList.add('hidden');
+  if (visible) $('cartBar').classList.add('hidden');
 }
 
 async function refreshSession() {
@@ -256,6 +713,7 @@ async function refreshSession() {
   const saved = check(await db.from('profiles').select('*').eq('id', user.id).maybeSingle());
   const profile = saved ?? user.user_metadata;
   $('firstName').value = profile.first_name || '';
+  $('clientPhone').value = profile.phone || '';
   setRoom(profile.room);
   await loadDebt();
 }
@@ -263,6 +721,7 @@ async function refreshSession() {
 function watch() {
   db.channel('live')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'announcements' }, loadMessages)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'chat_messages' }, loadChat)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, async ({ eventType, new: order }) => {
       if (isAdmin) {
         if (eventType === 'INSERT') {
@@ -278,6 +737,17 @@ function watch() {
         }
         await loadAdmin();
       } else if (user) {
+        if (eventType === 'UPDATE' && order.user_id === user.id && order.status === 'nouvelle' && (order.on_way || order.note)) {
+          const text = order.note || "J'arrive avec ta commande.";
+          notify(text);
+          if (window.Notification?.permission === 'granted') {
+            try {
+              new Notification("L'Atelier de Norel", { body: text });
+            } catch (error) {
+              console.warn(error);
+            }
+          }
+        }
         await loadDebt();
         await loadMessages();
       }
@@ -321,19 +791,33 @@ $('productForm').addEventListener('submit', async (event) => {
       price: Number($('pPrice').value),
       description: $('pDescription').value.trim() || null,
       available: $('pAvailable').checked,
-      stock: $('pStock').value === '' ? null : Number($('pStock').value)
+      stock: $('pStock').value === '' ? null : Number($('pStock').value),
+      kind: $('pKind').value.trim() || null,
+      choose_photo: $('pChoose').checked
     };
-    const file = $('pPhoto').files[0];
-    if (file) {
+    row.old_price = $('pOldPrice').value === '' ? null : Number($('pOldPrice').value);
+    row.colors = $('pColors').value.split(',').map((c) => c.trim()).filter(Boolean);
+    const urls = [];
+    for (const file of $('pPhoto').files) {
       const path = `products/${crypto.randomUUID()}.jpg`;
       check(await db.storage.from('photos').upload(path, await compress(file), { contentType: 'image/jpeg' }));
-      row.image_url = db.storage.from('photos').getPublicUrl(path).data.publicUrl;
+      urls.push(db.storage.from('photos').getPublicUrl(path).data.publicUrl);
     }
-    check(id ? await db.from('products').update(row).eq('id', id) : await db.from('products').insert(row));
-    if (file) await removePhoto(previous?.image_url);
+    const photos = [...editingPhotos, ...urls];
+    row.image_url = photos[0] ?? null;
+    row.images = photos.slice(1);
+    const saved = check(id
+      ? await db.from('products').update(row).eq('id', id).select('id').single()
+      : await db.from('products').insert(row).select('id').single());
+    check($('pCost').value === ''
+      ? await db.from('product_costs').delete().eq('product_id', saved.id)
+      : await db.from('product_costs').upsert({ product_id: saved.id, cost: Number($('pCost').value) }));
+    if (previous) {
+      for (const url of photosOf(previous).filter((u) => !photos.includes(u))) await removePhoto(url);
+    }
     resetProductForm();
     await loadProducts();
-    renderAdmin();
+    await loadAdmin();
     notify('Produit enregistré.');
   } finally {
     button.disabled = false;
@@ -351,39 +835,55 @@ $('messageForm').addEventListener('submit', async (event) => {
 $('orderForm').addEventListener('submit', async (event) => {
   event.preventDefault();
   if (!cart.size) return notify('Ton panier est vide.');
-  if (!user) {
-    location.href = 'connexion.html';
+  if (!user && !guestOk) {
+    $('guestDialog').showModal();
     return;
   }
   const name = $('firstName').value.trim();
-  const room = selectedRoom();
-  const slot = $('slot').value;
+  const mode = $('mode').value;
+  const zone = settings.zones?.[$('zone').value];
+  const room = mode === 'livraison' ? zone.name : mode === 'salle' ? selectedRoom() : '';
+  const slot = mode === 'livraison' ? '' : $('slot').value === 'other' ? $('otherSlot').value.trim() : $('slot').value;
+  const phone = $('clientPhone').value.trim();
   $('orderBtn').disabled = true;
   try {
     const order = check(await db.rpc('place_order', {
       p_name: name,
       p_room: room,
       p_slot: slot,
-      p_items: [...cart].map(([id, qty]) => ({ id, qty }))
+      p_mode: mode,
+      p_phone: phone || null,
+      p_address: $('address').value.trim() || null,
+      p_items: [...cart].map(([key, qty]) => {
+        const [id, color, photo] = key.split('|');
+        return { id, color, photo, qty };
+      })
     }));
     const text = [
-      `Commande #${order.id} - L'Atelier de Norel`,
-      `Prénom : ${name}`,
-      `Salle : ${room}`,
-      `Récréation : ${slot}`,
-      ...order.items.map((i) => `${i.qty} x ${i.name} (${i.price} F)`),
-      `Total : ${order.total} F`
+      `*Nouvelle commande* - L'Atelier de Norel`,
+      '',
+      `*Client :* ${name}`,
+      `*Réception :* ${order.place}`,
+      `*Horaire :* ${order.slot}`,
+      '',
+      ...order.items.map((i) => `- ${i.qty} x ${i.name}${colorOf(i)} : ${i.qty * i.price} F`),
+      '',
+      `*Total : ${order.total} F*`
     ].join('\n');
     $('waLink').href = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
-    $('waLink').classList.remove('hidden');
     cart.clear();
     renderCart();
-    notify('Commande enregistrée. Envoie maintenant le récapitulatif sur WhatsApp.');
+    $('cartDialog').close();
+    $('doneDialog').showModal();
     await loadProducts();
     renderCart();
-    if (!isAdmin) await loadDebt();
-    if (!isAdmin) {
-      check(await db.from('profiles').upsert({ id: user.id, first_name: name, room }));
+    if (user && !isAdmin) await loadDebt();
+    if (user && !isAdmin) {
+      check(await db.from('profiles').upsert({
+        id: user.id,
+        first_name: name,
+        ...(mode === 'salle' ? { room } : { phone })
+      }));
     }
   } finally {
     $('orderBtn').disabled = !settings.is_open;
@@ -408,23 +908,117 @@ document.addEventListener('click', async (event) => {
   if (!button) return;
   const data = button.dataset;
 
-  if (data.tab) {
-    for (const id of ['food', 'boutique']) $(id).classList.toggle('hidden', id !== data.tab);
-    document.querySelectorAll('[data-tab]').forEach((b) => {
-      b.className = b.dataset.tab === data.tab ? 'btn' : 'btn-light';
-    });
-    tab = data.tab;
+  if (data.way) {
+    check(await db.from('orders').update({ on_way: true }).eq('id', data.way));
+    await loadAdmin();
+    notify('Le client voit que tu arrives.');
+  }
+  if (data.note) {
+    const answer = prompt('Message au client', 'Désolée, je ne peux pas passer à l\'heure prévue. ');
+    if (answer === null) return;
+    check(await db.from('orders').update({ note: answer.trim().slice(0, 300) || null }).eq('id', data.note));
+    await loadAdmin();
+    notify('Message enregistré.');
+  }
+  if (data.gift) {
+    const answer = prompt(`Montant offert en F (${SECTIONS[section].label})`);
+    if (answer === null) return;
+    const amount = Number(answer);
+    if (!Number.isInteger(amount) || amount < 1) {
+      notify('Saisis un montant en F.');
+      return;
+    }
+    check(await db.from('bonuses').insert({ user_id: data.gift, section, amount, remaining: amount }));
+    await loadAdmin();
+    notify('Bonus offert.');
+  }
+  if (data.copy) {
+    await navigator.clipboard.writeText(data.copy);
+    button.textContent = 'Numéro copié';
+  }
+  if (data.share) await share(data.share);
+  if ('kind' in data) {
+    kind = data.kind;
+    renderProducts();
+  }
+  if (data.approve) {
+    check(await db.from('reviews').update({ approved: true }).eq('id', data.approve));
+    await loadReviews();
+  }
+  if (data.unreview && confirm('Supprimer cet avis ?')) {
+    check(await db.from('reviews').delete().eq('id', data.unreview));
+    await loadReviews();
+  }
+  if (data.tab || data.choose) {
+    showTab(data.tab || data.choose);
     await loadMessages();
   }
   if (data.add) {
-    const stock = products.find((p) => p.id === data.add)?.stock ?? 20;
-    cart.set(data.add, Math.min(20, stock, (cart.get(data.add) || 0) + 1));
-    $('waLink').classList.add('hidden');
+    const card = button.closest('article');
+    const color = card.querySelector('.colors input:checked')?.value ?? '';
+    const photo = card.querySelector('.models input:checked')?.value ?? '';
+    const key = `${data.add}|${color}|${photo}`;
+    cart.set(key, (cart.get(key) || 0) + 1);
     renderCart();
+    animate($('cartBar'), 'bump');
+    button.textContent = 'Ajouté';
+    setTimeout(() => { button.textContent = 'Ajouter au panier'; }, 900);
   }
   if (data.remove) {
     cart.get(data.remove) > 1 ? cart.set(data.remove, cart.get(data.remove) - 1) : cart.delete(data.remove);
     renderCart();
+  }
+  if (data.fav) {
+    favorites.has(data.fav) ? favorites.delete(data.fav) : favorites.add(data.fav);
+    localStorage.setItem('favorites', JSON.stringify([...favorites]));
+    renderProducts();
+  }
+  if (data.zoom) {
+    const p = products.find((x) => x.id === data.zoom);
+    const photos = photosOf(p);
+    $('viewerImg').src = data.start || photos[0];
+    $('viewerImg').alt = p.name;
+    $('viewerThumbs').innerHTML = photos.length > 1
+      ? photos.map((url) => `<button type="button" data-photo="${esc(url)}"><img src="${esc(url)}" alt="" class="thumb"></button>`).join('')
+      : '';
+    $('viewer').showModal();
+  }
+  if (data.photo) $('viewerImg').src = data.photo;
+  if (data.slide) {
+    const slides = button.parentElement.querySelector('.slides');
+    const count = slides.children.length;
+    const next = (Math.round(slides.scrollLeft / slides.clientWidth) + Number(data.slide) + count) % count;
+    slides.scrollTo?.({ left: next * slides.clientWidth, behavior: 'smooth' });
+  }
+  if (data.removePhoto) {
+    editingPhotos = editingPhotos.filter((url) => url !== data.removePhoto);
+    renderPhotoList();
+  }
+  if ('close' in data) button.closest('dialog').close();
+  if (data.ask) {
+    human = false;
+    $('humanBtn').setAttribute('aria-pressed', 'false');
+    await ask(data.ask);
+  }
+  if (button.id === 'humanBtn') {
+    human = !human;
+    button.setAttribute('aria-pressed', human);
+    $('chatInput').placeholder = human ? 'Ton message à Norel' : 'Pose ta question';
+    $('chatInput').focus();
+  }
+  if (data.cancel && confirm('Annuler cette commande ?')) {
+    check(await db.rpc('cancel_order', { p_id: data.cancel }));
+    await loadDebt();
+    notify('Commande annulée.');
+  }
+  if (data.nudge) {
+    const order = myOrders.find((o) => String(o.id) === data.nudge);
+    $('ordersDialog').close();
+    $('chat').classList.remove('hidden');
+    human = true;
+    $('humanBtn').setAttribute('aria-pressed', 'true');
+    $('chatInput').value = `Bonjour, où en est ma commande de ${order.total} F prévue à ${order.recess_slot} ?`;
+    $('chatInput').focus();
   }
   if (data.section) {
     section = data.section;
@@ -437,6 +1031,7 @@ document.addEventListener('click', async (event) => {
       view.setAttribute('aria-pressed', view === button);
       $('view-' + view.dataset.view).classList.toggle('hidden', view !== button);
     }
+    $('viewHelp').textContent = HELP[data.view];
   }
   if (data.filter) {
     filter = data.filter;
@@ -456,9 +1051,11 @@ document.addEventListener('click', async (event) => {
   }
   if (data.again) {
     for (const item of myOrders.find((o) => String(o.id) === data.again).items) {
-      if (products.some((p) => p.id === item.pid && p.available)) cart.set(item.pid, item.qty);
+      if (products.some((p) => p.id === item.pid && p.available)) cart.set(`${item.pid}|${item.color ?? ''}|${item.photo ?? ''}`, item.qty);
     }
     renderCart();
+    $('ordersDialog').close();
+    $('cartDialog').showModal();
     notify('Les produits encore disponibles sont dans ton panier.');
   }
   if (data.pay) {
@@ -505,12 +1102,19 @@ document.addEventListener('click', async (event) => {
     $('pDescription').value = p.description || '';
     $('pAvailable').checked = p.available;
     $('pStock').value = p.stock ?? '';
+    $('pKind').value = p.kind ?? '';
+    $('pCost').value = costs.get(p.id) ?? '';
+    $('pChoose').checked = p.choose_photo !== false;
+    $('pOldPrice').value = p.old_price ?? '';
+    $('pColors').value = (p.colors ?? []).join(', ');
+    editingPhotos = photosOf(p);
+    renderPhotoList();
     $('productForm').scrollIntoView({ behavior: 'smooth' });
   }
   if (data.delete && confirm('Supprimer ce produit ?')) {
     const p = products.find((x) => x.id === data.delete);
     check(await db.from('products').delete().eq('id', p.id));
-    await removePhoto(p.image_url);
+    for (const url of photosOf(p)) await removePhoto(url);
     await loadProducts();
     renderAdmin();
   }
@@ -542,13 +1146,130 @@ $('backBtn').addEventListener('click', async () => {
   renderCart();
 });
 
+$('ordersBtn').addEventListener('click', () => $('ordersDialog').showModal());
+$('reviewsBtn').addEventListener('click', () => $('reviewsDialog').showModal());
+$('bellBtn').addEventListener('click', () => {
+  window.Notification?.requestPermission();
+  $('bellDialog').showModal();
+  notices.forEach((n) => seen.add(n.id));
+  localStorage.setItem('seen', JSON.stringify([...seen].slice(-200)));
+  $('bellCount').classList.add('hidden');
+});
+$('cartBar').addEventListener('click', () => $('cartDialog').showModal());
+$('guestBtn').addEventListener('click', () => {
+  guestOk = true;
+  $('guestDialog').close();
+  $('orderForm').requestSubmit();
+});
+$('themeBtn').addEventListener('click', toggleTheme);
+$('chatBtn').addEventListener('click', () => $('chat').classList.toggle('hidden'));
+$('chatClose').addEventListener('click', () => $('chat').classList.add('hidden'));
+$('chatWa').href = `https://wa.me/${WHATSAPP_NUMBER}`;
+$('chatForm').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const question = $('chatInput').value.trim();
+  event.target.reset();
+  if (question) await ask(question);
+  human = false;
+  $('humanBtn').setAttribute('aria-pressed', 'false');
+});
+$('adminChats').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const form = event.target;
+  await sendChat(form.querySelector('input').value.trim(), form.dataset.reply);
+});
+
+$('mode').addEventListener('change', applyMode);
+$('slot').addEventListener('change', applyMode);
+$('zone').addEventListener('change', renderCart);
+$('deliveryForm').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const zones = [];
+  for (const line of $('zonesInput').value.split('\n').filter((l) => l.trim())) {
+    const [name, fee, slot] = line.split(';').map((part) => part.trim());
+    if (!name || !slot || !/^\d+$/.test(fee)) return notify(`Ligne à corriger : ${line}`);
+    zones.push({ name, fee: Number(fee), slot });
+  }
+  check(await db.from('shop_settings').update({
+    pickup_place: $('pickupPlace').value.trim() || null,
+    pickup_time: $('pickupTime').value.trim() || null,
+    zones
+  }).eq('id', true));
+  await loadSettings();
+  notify('Réception enregistrée.');
+});
+
+document.addEventListener('scroll', ({ target }) => {
+  if (!target.classList?.contains('slides')) return;
+  const counter = target.parentElement.querySelector('.counter');
+  if (counter) counter.textContent = `${Math.round(target.scrollLeft / target.clientWidth) + 1} / ${target.children.length}`;
+}, true);
+
+$('search').addEventListener('input', renderProducts);
+$('sort').addEventListener('change', renderProducts);
+$('reviewForm').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  check(await db.from('reviews').insert({
+    user_id: user.id,
+    author: $('firstName').value.trim() || 'Client',
+    rating: Number($('rating').value),
+    body: $('reviewBody').value.trim()
+  }));
+  event.target.reset();
+  notify('Merci. Ton avis sera visible après validation.');
+});
+
+window.addEventListener('beforeinstallprompt', (event) => {
+  event.preventDefault();
+  installEvent = event;
+  $('installBtn').classList.remove('hidden');
+});
+$('installBtn').addEventListener('click', async () => {
+  await installEvent.prompt();
+  $('installBtn').classList.add('hidden');
+});
+navigator.serviceWorker?.register('sw.js');
+
+$('goalForm').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const value = (id) => ($(id).value === '' ? null : Number($(id).value));
+  check(await db.from('shop_settings').update({ goal_food: value('goalFood'), goal_shop: value('goalShop') }).eq('id', true));
+  await loadSettings();
+  notify('Objectifs enregistrés.');
+});
+
+document.addEventListener('change', ({ target }) => {
+  if (!target.closest?.('.models')) return;
+  const slides = target.closest('article').querySelector('.slides');
+  slides.scrollTo?.({ left: Number(target.dataset.index) * slides.clientWidth, behavior: 'smooth' });
+});
+
+$('priceForm').addEventListener('submit', (event) => {
+  event.preventDefault();
+  suggestPrices();
+});
+$('toolsForm').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  check(await db.from('shop_settings').update({
+    cutoff_noon: $('cutoffNoon').value || null,
+    cutoff_evening: $('cutoffEvening').value || null,
+    momo: $('momoInput').value.trim() || null
+  }).eq('id', true));
+  await loadSettings();
+  notify('Réglages enregistrés.');
+});
+
 async function start() {
   lucide.createIcons();
   await loadProducts();
   renderCart();
   await refreshSession();
   await loadSettings();
+  renderLoyalty();
   await loadMessages();
+  await loadChat();
+  await loadReviews();
+  openSharedArticle();
   watch();
 }
 

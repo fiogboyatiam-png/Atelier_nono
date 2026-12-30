@@ -16,7 +16,7 @@ function setMode(value) {
   $('profileFields').classList.toggle('hidden', !signup);
   $('forgotBtn').classList.toggle('hidden', signup);
   $('firstName').required = signup;
-  $('room').required = signup;
+  $('room').required = false;
   $('otherRoom').required = signup && $('room').value === 'other';
   $('password').minLength = signup ? 8 : 0;
   $('password').autocomplete = signup ? 'new-password' : 'current-password';
@@ -96,4 +96,5 @@ $('recoveryForm').addEventListener('submit', async (event) => {
   location.href = 'index.html';
 });
 
+if (location.search === '?creer') setMode(true);
 showSession();
