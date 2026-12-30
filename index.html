@@ -29,7 +29,7 @@
 <div class="splash" aria-hidden="true"><p>L'Atelier de Norel</p><span></span></div>
 <header class="topbar">
   <div class="flex items-center gap-3">
-    <span class="logo"><i data-lucide="sparkles"></i></span>
+    <span id="logo" class="logo"><i data-lucide="sparkles"></i></span>
     <div>
       <h1 class="font-display text-xl sm:text-2xl">L'Atelier de Norel</h1>
       <p id="tagline" class="tagline">Pains &amp; accessoires</p>
@@ -40,6 +40,7 @@
     <button id="adminBtn" class="btn hidden">Espace Norel</button>
     <button id="ordersBtn" type="button" class="btn hidden"><i data-lucide="receipt"></i> Mes commandes</button>
     <button id="bellBtn" type="button" class="btn-light bell hidden" aria-label="Notifications"><i data-lucide="bell"></i><span id="bellCount" class="bell-count hidden"></span></button>
+    <button id="favBtn" type="button" class="btn-light" data-tab="favoris" aria-label="Mes favoris"><i data-lucide="heart"></i></button>
     <button id="reviewsBtn" type="button" class="btn-light" aria-label="Avis des clients"><i data-lucide="star"></i></button>
     <button id="themeBtn" type="button" class="btn-light" aria-label="Mode clair ou sombre"><i data-lucide="moon"></i></button>
     <a id="accountBtn" href="connexion.html" class="btn-light" aria-label="Mon compte"><i data-lucide="user"></i></a>
@@ -71,7 +72,12 @@
 
     <div>
       <div class="catalog">
-    <div id="services" class="hidden"><div id="serviceList" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"></div></div>
+    <div id="services" class="hidden space-y-3"><div class="ask">
+        <div><h3 class="font-display text-2xl">Une demande spéciale ?</h3><p>Je peux acheter pour toi ou chercher un produit.</p></div>
+        <button id="requestBtn" type="button" class="btn">Faire une demande</button>
+      </div>
+      <div id="myRequests" class="grid gap-3 sm:grid-cols-2"></div>
+      <div id="serviceList" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"></div></div>
     <div id="favoris" class="hidden"><div id="list-favoris" class="products"></div></div>
     <div id="catalog" class="hidden space-y-3">
       <div class="grid gap-2 sm:grid-cols-2">
@@ -116,29 +122,57 @@
       <button type="button" data-view="products" aria-pressed="false"><i data-lucide="package"></i>Produits</button>
       <button id="moreBtn" type="button" aria-expanded="false"><i data-lucide="menu"></i>Plus</button>
     </nav>
-    <nav id="moreMenu" class="menu hidden">
-      <button type="button" data-view="clients" aria-pressed="false"><i data-lucide="users"></i>Clients</button>
-      <button type="button" data-view="shopfront" aria-pressed="false"><i data-lucide="store"></i>Vitrine</button>
-      <button type="button" data-view="services" aria-pressed="false"><i data-lucide="handshake"></i>Services</button>
-      <button type="button" data-view="messages" aria-pressed="false"><i data-lucide="megaphone"></i>Messages</button>
-      <button type="button" data-view="price" aria-pressed="false"><i data-lucide="calculator"></i>Prix</button>
-      <button type="button" data-view="sales" aria-pressed="false"><i data-lucide="chart-column"></i>Ventes</button>
-      <button type="button" data-view="reviews" aria-pressed="false"><i data-lucide="star"></i>Avis</button>
-      <button type="button" data-view="settings" aria-pressed="false"><i data-lucide="settings"></i>Réglages</button>
-    </nav>
+    <div id="moreMenu" class="more-sheet hidden">
+      <h3>Mes clients</h3>
+      <div class="menu">
+        <button type="button" data-view="requests" aria-pressed="false"><i data-lucide="inbox"></i>Demandes<span id="requestCount"></span></button>
+        <button type="button" data-view="clients" aria-pressed="false"><i data-lucide="users"></i>Clients</button>
+        <button type="button" data-view="messages" aria-pressed="false"><i data-lucide="megaphone"></i>Messages</button>
+        <button type="button" data-view="reviews" aria-pressed="false"><i data-lucide="star"></i>Avis</button>
+      </div>
+      <h3>Ma boutique</h3>
+      <div class="menu">
+        <button type="button" data-view="shopfront" aria-pressed="false"><i data-lucide="image"></i>Logo et vitrine</button>
+        <button type="button" data-view="services" aria-pressed="false"><i data-lucide="handshake"></i>Services</button>
+      </div>
+      <h3>Mon argent</h3>
+      <div class="menu">
+        <button type="button" data-view="buy" aria-pressed="false"><i data-lucide="shopping-basket"></i>Achats</button>
+        <button type="button" data-view="price" aria-pressed="false"><i data-lucide="calculator"></i>Prix</button>
+        <button type="button" data-view="sales" aria-pressed="false"><i data-lucide="chart-column"></i>Ventes</button>
+      </div>
+      <h3>Outils</h3>
+      <div class="menu">
+        <button type="button" data-view="settings" aria-pressed="false"><i data-lucide="settings"></i>Réglages</button>
+        <button type="button" data-view="cleanup" aria-pressed="false"><i data-lucide="trash-2"></i>Nettoyer</button>
+      </div>
+    </div>
 
+    <h3 id="viewTitle" class="font-display text-2xl">Commandes</h3>
     <p id="viewHelp" class="card text-sm"></p>
 
     <section id="view-orders" class="space-y-3">
       <div class="filters">
         <button type="button" data-filter="nouvelle" aria-pressed="true">À livrer</button>
         <button type="button" data-filter="unpaid" aria-pressed="false">Non payées</button>
+        <button type="button" data-filter="claim" aria-pressed="false">Paiements à vérifier<span id="claimCount"></span></button>
         <button type="button" data-filter="all" aria-pressed="false">Toutes</button>
       </div>
       <div id="adminOrders" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"></div>
     </section>
 
     <section id="view-prep" class="hidden"><div id="prepList" class="grid gap-3 sm:grid-cols-2"></div></section>
+
+    <section id="view-requests" class="hidden"><div id="adminRequests" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"></div></section>
+
+    <section id="view-cleanup" class="hidden"><div class="card space-y-2">
+      <button type="button" class="btn-light w-full" data-cleanup="annulees">Supprimer les commandes annulées</button>
+      <button type="button" class="btn-light w-full" data-cleanup="terminees">Supprimer les commandes livrées et payées</button>
+      <button type="button" class="btn-light w-full" data-cleanup="discussions">Vider les discussions</button>
+      <button type="button" class="btn-light w-full" data-cleanup="annonces">Vider les annonces et rappels</button>
+      <button type="button" class="btn-light w-full" data-cleanup="demandes">Supprimer les demandes terminées ou refusées</button>
+      <button type="button" class="danger w-full" data-cleanup="commandes">Supprimer TOUTES les commandes</button>
+    </div></section>
 
     <section id="view-price" class="hidden space-y-3">
       <form id="priceForm" class="card space-y-2">
@@ -163,6 +197,9 @@
       <input type="hidden" id="pId">
       <label class="block">Catégorie
         <select id="pCategory" class="field" aria-label="Catégorie"></select>
+      </label>
+      <label class="block">Phrase accrocheuse (courte)
+        <input id="pHook" class="field" maxlength="80" placeholder="Ex : La petite touche qui change tout">
       </label>
       <label class="block">Nom de l'article
         <input id="pName" class="field" placeholder="Nom" required>
@@ -225,10 +262,52 @@
       <div id="adminChats" class="grid gap-3 sm:grid-cols-2"></div>
     </section>
 
+    <section id="view-buy" class="hidden space-y-3">
+      <form id="planForm" class="card space-y-2">
+        <label class="block">Mon budget en F<input id="budget" type="number" min="1" step="1" class="field" required></label>
+        <button class="btn big w-full">Répartir mon budget</button>
+      </form>
+      <div id="planResult" class="space-y-2" aria-live="polite"></div>
+      <details id="wishBox" class="card">
+        <summary class="font-semibold">+ Article que je veux acheter</summary>
+        <form id="wishForm" class="space-y-2 pt-2">
+          <input id="wId" type="hidden">
+          <label class="block">Article<input id="wName" class="field" maxlength="60" required></label>
+          <label class="block">Prix du lot de 12 en F<input id="wLot12" type="number" min="1" step="1" class="field"></label>
+          <label class="block">Prix du lot de 6 (vide = calculé)<input id="wLot6" type="number" min="1" step="1" class="field"></label>
+          <label class="block">Prix du lot de 3 (vide = calculé)<input id="wLot3" type="number" min="1" step="1" class="field"></label>
+          <label class="block">Prix de vente d'une pièce (vide = conseillé)<input id="wSale" type="number" min="0" step="1" class="field"></label>
+          <label class="block">Nombre de pièces maximum<input id="wQty" type="number" min="1" max="1000" step="1" class="field" value="12" required></label>
+          <label class="block">Personnes qui le veulent<input id="wPeople" type="number" min="0" step="1" class="field"></label>
+          <label class="block">Priorité<select id="wPriority" class="field"><option value="1">Urgent</option><option value="2" selected>Important</option><option value="3">Peut attendre</option></select></label>
+          <label class="block">Fournisseur (même fournisseur = un seul transport)<select id="wSupplier" class="field"></select></label>
+          <button class="btn w-full">Enregistrer l'article</button>
+        </form>
+      </details>
+      <div id="wishList" class="grid gap-3 sm:grid-cols-2"></div>
+      <details id="supplierBox" class="card">
+        <summary class="font-semibold">+ Fournisseur</summary>
+        <form id="supplierForm" class="space-y-2 pt-2">
+          <input id="fId" type="hidden">
+          <label class="block">Nom<input id="fName" class="field" maxlength="60" required></label>
+          <label class="block">Numéro<input id="fPhone" type="tel" class="field" maxlength="20"></label>
+          <label class="block">Lieu<input id="fPlace" class="field" maxlength="80"></label>
+          <label class="block">Transport aller-retour en F<input id="fTransport" type="number" min="0" step="1" class="field"></label>
+          <button class="btn w-full">Enregistrer le fournisseur</button>
+        </form>
+      </details>
+      <div id="supplierList" class="grid gap-3 sm:grid-cols-2"></div>
+    </section>
+
     <section id="view-sales" class="hidden"><ol id="salesList" class="card space-y-2"></ol></section>
     <section id="view-reviews" class="hidden"><div id="adminReviews" class="grid gap-3 sm:grid-cols-2"></div></section>
 
     <section id="view-shopfront" class="hidden space-y-3">
+      <div class="card logo-box">
+        <span id="logoPreview" class="logo"><i data-lucide="image"></i></span>
+        <div class="min-w-0 flex-1"><h3 class="font-semibold">Mon logo</h3>
+          <label class="btn inline-block">Choisir une image<input id="logoInput" type="file" accept="image/*" class="sr-only"></label></div>
+      </div>
       <form id="textForm" class="card space-y-2">
         <h3 class="font-semibold">Textes de l'accueil</h3>
         <label class="block">Sous le nom de la boutique<input id="taglineInput" class="field" maxlength="60"></label>
@@ -255,6 +334,8 @@
     <section id="view-services" class="hidden space-y-3">
       <form id="serviceForm" class="card space-y-2">
         <label class="block">Nom du service<input id="serviceTitle" class="field" maxlength="60" required></label>
+        <label class="block">Phrase accrocheuse<input id="serviceHook" class="field" maxlength="80"></label>
+        <label class="block">Photo d'exemple<input id="servicePhoto" type="file" accept="image/*" class="field"></label>
         <label class="block">Description<textarea id="serviceDetails" class="field" maxlength="300"></textarea></label>
         <label class="block">Tarif (facultatif)<input id="servicePrice" class="field" maxlength="40" placeholder="Ex : à partir de 1000 F"></label>
         <button class="btn big w-full">Publier le service</button>
@@ -267,7 +348,8 @@
         <h3 class="font-semibold">Heures limites et Mobile Money (vide = aucun)</h3>
         <label class="block">Commander avant, pour 14h30<input id="cutoffNoon" type="time" class="field"></label>
         <label class="block">Commander avant, pour 16h45<input id="cutoffEvening" type="time" class="field"></label>
-        <label class="block">Numéro Mobile Money<input id="momoInput" type="tel" class="field" maxlength="20"></label>
+        <label class="block">Numéro TMoney<input id="momoInput" type="tel" class="field" maxlength="20"></label>
+        <label class="block">Numéro Flooz<input id="floozInput" type="tel" class="field" maxlength="20"></label>
         <button class="btn">Enregistrer</button>
       </form>
       <form id="deliveryForm" class="card space-y-2">
@@ -354,7 +436,7 @@
     <label id="phoneField" class="hidden block">Numéro de téléphone
       <input id="clientPhone" type="tel" class="field" maxlength="20">
     </label>
-    <p class="text-xs">Paiement à la livraison</p>
+    <p class="text-xs">Paie à la livraison, ou avant par TMoney ou Flooz.</p>
     <button id="orderBtn" class="btn w-full">Valider la commande</button>
   </form>
 </dialog>
@@ -400,6 +482,45 @@
   <div id="bellList" class="space-y-2"></div>
 </dialog>
 
+<dialog id="payDialog" class="sheet">
+  <form id="payForm" class="space-y-3">
+    <div class="flex items-center justify-between">
+      <h2 class="font-display text-2xl">A-t-on payé ?</h2>
+      <button type="button" data-close aria-label="Fermer"><i data-lucide="x"></i></button>
+    </div>
+    <p id="payWho" class="font-semibold"></p>
+    <label class="block">Montant en F<input id="payAmount" type="number" min="1" step="1" class="field" required></label>
+    <fieldset class="colors"><legend class="sr-only">Moyen de paiement</legend>
+      <label><input type="radio" name="method" value="especes" checked><span>Espèces</span></label>
+      <label><input type="radio" name="method" value="tmoney"><span>TMoney</span></label>
+      <label><input type="radio" name="method" value="flooz"><span>Flooz</span></label>
+    </fieldset>
+    <button class="btn big w-full">Oui, argent reçu</button>
+    <button type="button" data-close class="btn-light w-full">Pas encore payé</button>
+  </form>
+</dialog>
+
+<dialog id="requestDialog" class="sheet">
+  <form id="requestForm" class="space-y-3">
+    <div class="flex items-center justify-between">
+      <h2 class="font-display text-2xl">Ma demande</h2>
+      <button type="button" data-close aria-label="Fermer"><i data-lucide="x"></i></button>
+    </div>
+    <label class="block">Je veux<select id="rKind" class="field"><option value="acheter">Acheter quelque chose pour moi</option><option value="chercher">Chercher un produit</option><option value="autre">Un autre service</option></select></label>
+    <label class="block">Explique ta demande<textarea id="rBody" class="field" maxlength="500" rows="3" required></textarea></label>
+    <label class="block">Mon budget en F (facultatif)<input id="rBudget" type="number" min="0" step="1" class="field"></label>
+    <label class="block">Prénom<input id="rName" class="field" maxlength="60" required></label>
+    <label class="block">Numéro de téléphone<input id="rPhone" type="tel" class="field" minlength="8" maxlength="20" required></label>
+    <button class="btn w-full">Envoyer</button>
+  </form>
+</dialog>
+
+<dialog id="detailDialog" class="sheet space-y-3">
+  <h2 id="detailTitle" class="font-display text-2xl"></h2>
+  <p id="detailText" class="whitespace-pre-line"></p>
+  <button type="button" data-close class="btn-light w-full">Fermer</button>
+</dialog>
+
 <dialog id="guestDialog" class="sheet space-y-3">
   <h2 class="font-display text-2xl">Créer un compte ?</h2>
   <p>Avec un compte, tu suis tes commandes, tu peux les annuler et tu nous écris directement.</p>
@@ -417,5 +538,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="config.js"></script>
 <script src="app.js"></script>
+<script src="achats.js"></script>
+<script src="plus.js"></script>
 </body>
 </html>

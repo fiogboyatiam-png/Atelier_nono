@@ -15,7 +15,9 @@ let chats = [];
 const favorites = new Set(JSON.parse(localStorage.getItem('favorites') || '[]'));
 const HELP = {
   services: 'Les services que tu proposes. Les clients te contactent sur WhatsApp.',
-  prep: 'Ce qu\'il faut préparer pour les commandes à livrer, puis où les porter.',
+  prep: '',
+  requests: '',
+  cleanup: 'Ce qui est supprimé ne revient pas.',
   price: 'Des prix conseillés à partir de ce que tu as payé.',
   sales: 'Les articles les plus commandés, sans les commandes annulées.',
   reviews: 'Un avis n\'est visible par tous qu\'après ton accord.',
@@ -23,6 +25,7 @@ const HELP = {
   clients: 'Pour chaque client : ce qu\'il a acheté et ce qu\'il te doit. Tu décides d\'offrir un bonus ou non.',
   products: 'Ajoute ou modifie tes articles. « Masquer » retire un article de la vente sans le supprimer.',
   messages: 'Publie une annonce visible par tous, ou réponds aux discussions des clients.',
+  buy: 'Écris le prix des lots, puis ton budget.',
   shopfront: 'Change le slogan, les rubriques et leurs photos.',
   settings: 'Fixe la dette maximale, ton lieu de retrait et tes zones de livraison.'
 };
@@ -87,14 +90,17 @@ function productCard(p, list) {
       <button type="button" class="heart ${favorite ? 'on' : ''}" data-fav="${p.id}" aria-pressed="${favorite}" aria-label="Favori"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C5 16.5 2 12.8 2 9a5 5 0 0 1 10-1 5 5 0 0 1 10 1c0 3.8-3 7.5-10 12z"/></svg></button>
       <div class="badges">${p.old_price > p.price ? '<span class="promo">Promo</span>' : ''}${isNew ? '<span class="promo new">Nouveau</span>' : ''}</div>
     </div>
-    <h3 class="font-semibold">${esc(p.name)}</h3>
-    ${p.description ? `<p class="text-xs">${esc(p.description)}</p>` : ''}
+    <h3 class="font-semibold clamp">${esc(p.name)}</h3>
+    ${p.hook ? `<p class="hook clamp">${esc(p.hook)}</p>` : ''}
     <p class="price">${p.old_price > p.price ? `<s>${p.old_price} F</s> ` : ''}<strong>${p.price} F</strong></p>
     ${p.choose_photo !== false && photos.length > 1 ? `<fieldset class="models"><legend class="text-xs font-semibold">Choisis ton modèle</legend>${photos.map((url, i) => `<label><input type="radio" name="${list}-model-${p.id}" value="${esc(url)}" data-index="${i}" ${i ? '' : 'checked'}><span><img src="${esc(url)}" alt="Modèle ${i + 1}">${i + 1}</span></label>`).join('')}</fieldset>` : ''}
     ${colors.length ? `<fieldset class="colors"><legend class="sr-only">Couleur</legend>${colors.map((c, i) => `<label><input type="radio" name="${list}-${p.id}" value="${esc(c)}" ${i ? '' : 'checked'}><span>${esc(c)}</span></label>`).join('')}</fieldset>` : ''}
     ${p.stock !== null && p.stock > 0 ? `<p class="text-xs">Il en reste ${p.stock}</p>` : ''}
-    ${p.stock === 0 ? '<p class="soldout">Épuisé</p>' : `<button type="button" class="btn w-full" data-add="${p.id}">Ajouter au panier</button>`}
-    <button type="button" class="btn-light w-full" data-share="${p.id}">Partager</button>
+    <div class="card-actions">
+      ${p.stock === 0 ? '<p class="soldout">Épuisé</p>' : `<button type="button" class="btn" data-add="${p.id}">Ajouter</button>`}
+      ${p.description ? `<button type="button" class="btn-light" data-details="${p.id}">Détails</button>` : ''}
+      <button type="button" class="btn-light" data-share="${p.id}" aria-label="Partager"><i data-lucide="share-2"></i></button>
+    </div>
   </article>`;
 }
 
@@ -194,7 +200,9 @@ function openSharedArticle() {
 async function loadServices() {
   const services = check(await db.from('services').select('*').order('created_at'));
   const card = (item, action) => `<article class="card space-y-2">
+    ${item.image_url ? `<img src="${esc(item.image_url)}" alt="${esc(item.title)}" loading="lazy" class="service-photo">` : ''}
     <h3 class="font-display text-xl">${esc(item.title)}</h3>
+    ${item.hook ? `<p class="hook">${esc(item.hook)}</p>` : ''}
     ${item.details ? `<p class="text-sm">${esc(item.details)}</p>` : ''}
     ${item.price_label ? `<p class="font-semibold text-accent">${esc(item.price_label)}</p>` : ''}
     ${action}
@@ -231,8 +239,8 @@ function renderCart() {
     used.set(id, (used.get(id) ?? 0) + qty);
     total += p.price * qty;
     count += qty;
-    lines.push(`<li class="flex justify-between py-1"><span>${thumbOf({ photo })}${qty} x ${esc(p.name)}${esc(colorOf({ color, model: photo ? photosOf(p).indexOf(photo) + 1 : 0 }))}</span>
-      <button type="button" class="text-accent" data-remove="${esc(key)}">Retirer 1</button></li>`);
+    lines.push(`<li class="flex items-center justify-between gap-2 py-1"><span>${thumbOf({ photo })}${qty} x ${esc(p.name)}${esc(colorOf({ color, model: photo ? photosOf(p).indexOf(photo) + 1 : 0 }))}</span>
+      <span class="stepper"><button type="button" class="btn-light" data-remove="${esc(key)}" aria-label="Retirer 1">&minus;</button><button type="button" class="btn-light" data-plus="${esc(key)}" aria-label="Ajouter 1">+</button></span></li>`);
   }
   localStorage.setItem('cart', JSON.stringify([...cart]));
   if (user && !isAdmin) {
@@ -318,7 +326,7 @@ function answer(question) {
     return `Tu peux recevoir en salle, passer récupérer ou écrire un autre lieu.${list ? ` Livraison : ${list}.` : ''}`;
   }
   if (/heure|horaire|quand|recre|ouvert|ferme/.test(q)) return `Les commandes sont ${settings.is_open ? 'ouvertes' : 'fermées'}. Horaires proposés : 14h30 – 14h45 et 16h45 – 17h15, ou écris le tien.`;
-  if (/pay|argent|monnaie|dette|flooz|mixx|tmoney/.test(q)) return 'Le paiement se fait à la livraison.';
+  if (/pay|argent|monnaie|dette|flooz|mixx|tmoney/.test(q)) return 'Tu peux payer à la livraison, ou avant par TMoney ou Flooz. Signale-le ensuite dans Mes commandes.';
   if (/compte|inscri|mot de passe|connex/.test(q)) return 'Touche l\'icône en haut à droite. Le compte est facultatif.';
   if (/command|panier|acheter/.test(q)) return 'Choisis une rubrique, ajoute au panier, puis touche le panier en bas.';
   if (/^(bonjour|bonsoir|salut|coucou|merci)/.test(q)) return 'Avec plaisir. Que veux-tu savoir ?';
@@ -358,7 +366,7 @@ function renderSections() {
     <strong>${esc(label)}</strong><span>${esc(subtitle)}</span></button>`;
   $('home').innerHTML = open.map((x) => choice(x.id, x.label, x.subtitle ?? '', 'shopping-bag', x.image_url)).join('')
     + choice('services', 'Mes services', 'À la demande', 'handshake');
-  $('tabs').innerHTML = [...open.map((x) => [x.id, x.label]), ['services', 'Services'], ['favoris', 'Favoris']]
+  $('tabs').innerHTML = [...open.map((x) => [x.id, x.label]), ['services', 'Services']]
     .map(([id, label]) => `<button type="button" class="${id === tab ? 'btn' : 'btn-light'}" data-tab="${id}">${esc(label)}</button>`).join('');
   $('adminSections').innerHTML = Object.values(SECTIONS).map((x) => `<article class="card space-y-2">
     ${x.image_url ? `<img src="${esc(x.image_url)}" alt="" class="cover">` : ''}
@@ -481,8 +489,12 @@ async function loadDebt() {
         ? `<p class="balance balance-due">Reste à payer<strong>${o.total - o.amount_paid} F</strong></p>`
         : o.amount_paid >= o.total
           ? '<p class="balance balance-ok">Reste à payer<strong>0 F</strong></p>'
-          : `<p class="balance">À payer à la livraison<strong>${o.total - o.amount_paid} F</strong></p>`}
-      ${o.status !== 'annulée' && o.amount_paid < o.total ? momoBlock() : ''}
+          : `<p class="balance">Reste à payer<strong>${o.total - o.amount_paid} F</strong></p>`}
+      ${o.status === 'annulée' || o.amount_paid >= o.total ? '' : o.claim_method
+        ? `<p class="claim">Paiement ${METHODS[o.claim_method]} signalé. Norel doit confirmer.</p>`
+        : `${momoBlock()}<div class="actions">
+          <button type="button" class="btn-light" data-claim="${o.id}" data-method="tmoney">J'ai payé par TMoney</button>
+          <button type="button" class="btn-light" data-claim="${o.id}" data-method="flooz">J'ai payé par Flooz</button></div>`}
       ${o.status === 'nouvelle' ? `<button type="button" class="btn w-full" data-nudge="${o.id}">Relancer</button>
       <button type="button" class="btn-light w-full" data-cancel="${o.id}">Annuler ma commande</button>` : ''}
       <button type="button" class="btn-light w-full" data-again="${o.id}">Commander à nouveau</button>
@@ -493,9 +505,9 @@ const shortDate = (value) => new Date(value).toLocaleDateString('fr-FR', { day: 
 const itemsText = (order) => order.items.filter((i) => i.pid).map((i) => `${i.qty} x ${i.name}`).join(', ');
 
 function renderNotifications() {
-  const client = user && !isAdmin;
-  $('bellBtn').classList.toggle('hidden', !client);
-  if (!client) return;
+  $('bellBtn').classList.toggle('hidden', !user);
+  if (!user) return;
+  if (isAdmin) return renderAdminNotices();
   notices = [];
   for (const o of myOrders) {
     if (o.status === 'nouvelle' && (o.on_way || o.note)) {
@@ -511,12 +523,16 @@ function renderNotifications() {
   for (const b of bonuses.filter((x) => x.user_id === user.id && x.remaining > 0)) {
     notices.push({ id: `bonus-${b.id}`, tone: 'good', title: 'Tu as un bonus', body: `${b.remaining} F offerts sur ta prochaine commande.` });
   }
+  showNotices();
+}
+
+function showNotices() {
   const unread = notices.filter((n) => !seen.has(n.id)).length;
   $('bellCount').textContent = unread;
   $('bellCount').classList.toggle('hidden', !unread);
-  $('bellList').innerHTML = notices.map((n) => `<div class="notice notice-${n.tone}">
-    <div class="min-w-0 flex-1"><p class="notice-title">${esc(n.title)}</p><p class="notice-body">${esc(n.body)}</p></div>
-  </div>`).join('') || '<p>Rien de nouveau.</p>';
+  $('bellList').innerHTML = notices.map((n) => `<${n.go ? `button type="button" data-go="${n.go}"` : 'div'} class="notice notice-${n.tone}">
+    <span class="min-w-0 flex-1"><span class="notice-title block">${esc(n.title)}</span><span class="notice-body block">${esc(n.body)}</span></span>
+  </${n.go ? 'button' : 'div'}>`).join('') || '<p>Rien de nouveau.</p>';
 }
 
 function tracking(order) {
@@ -526,9 +542,10 @@ function tracking(order) {
     ${order.note && order.status === 'nouvelle' ? `<p class="bubble">${esc(order.note)}</p>` : ''}`;
 }
 
-const momoBlock = () => (settings.momo
-  ? `<p class="balance">Mobile Money<button type="button" class="btn-light" data-copy="${esc(settings.momo)}">${esc(settings.momo)} - copier</button></p>`
-  : '');
+const momoBlock = () => [['TMoney', settings.momo], ['Flooz', settings.flooz]]
+  .filter(([, number]) => number)
+  .map(([label, number]) => `<p class="balance">${label}<button type="button" class="btn-light" data-copy="${esc(number)}">${esc(number)} - copier</button></p>`)
+  .join('');
 
 async function loadSettings() {
   settings = check(await db.from('shop_settings').select('*').single());
@@ -537,6 +554,8 @@ async function loadSettings() {
     $(id + 'Input').value = $(id).textContent;
   }
   $('roomEnabled').checked = settings.room_enabled !== false;
+  if (settings.logo_url) $('logoPreview').innerHTML = `<img src="${esc(settings.logo_url)}" alt="Logo actuel">`;
+  if (settings.logo_url) $('logo').innerHTML = `<img src="${esc(settings.logo_url)}" alt="Logo">`;
   $('status').textContent = settings.is_open ? 'Commandes ouvertes' : 'Commandes fermées';
   $('status').classList.toggle('closed', !settings.is_open);
   $('orderBtn').disabled = !settings.is_open;
@@ -548,6 +567,7 @@ async function loadSettings() {
   $('cutoffNoon').value = settings.cutoff_noon?.slice(0, 5) ?? '';
   $('cutoffEvening').value = settings.cutoff_evening?.slice(0, 5) ?? '';
   $('momoInput').value = settings.momo ?? '';
+  $('floozInput').value = settings.flooz ?? '';
   $('doneMomo').innerHTML = momoBlock();
   renderModes();
 }
@@ -586,12 +606,18 @@ function orderCard(o) {
     ? button(`data-order="${o.id}" data-state="livrée"`, 'Marquer livrée', 'btn big')
       + button(`data-way="${o.id}"`, o.on_way ? 'Client prévenu' : "J'arrive")
     : delivered && rest > 0
-      ? button(`data-full="${o.id}"`, `Tout payé (${rest} F)`, 'btn big') + button(`data-pay="${o.id}"`, 'Payé en partie')
+      ? button(`data-full="${o.id}"`, `Argent reçu (${rest} F)`, 'btn big') + button(`data-pay="${o.id}"`, 'Payé en partie')
       : '';
+  const claim = o.claim_method && rest > 0 ? `<div class="claim">
+    <p>Dit avoir payé par <strong>${METHODS[o.claim_method]}</strong>${o.claim_ref ? ` (réf. ${esc(o.claim_ref)})` : ''}. Vérifie ton téléphone.</p>
+    <div class="actions">${button(`data-full="${o.id}"`, 'Argent reçu', 'btn')}${button(`data-noclaim="${o.id}"`, 'Rien reçu')}</div></div>` : '';
+  const methods = [...new Set((o.payments ?? []).map((p) => METHODS[p.method]))].join(', ');
   const other = (pending
     ? button(`data-note="${o.id}"`, 'Écrire au client') + button(`data-order="${o.id}" data-state="annulée"`, 'Annuler')
     : button(`data-order="${o.id}" data-state="nouvelle"`, 'Remettre à livrer'))
-    + (o.amount_paid ? button(`data-unpay="${o.id}"`, 'Effacer le paiement') : '');
+    + (pending && rest > 0 ? button(`data-full="${o.id}"`, 'Argent reçu') : '')
+    + (o.amount_paid ? button(`data-unpay="${o.id}"`, 'Effacer le paiement') : '')
+    + button(`data-erase="${o.id}"`, 'Supprimer');
   return `<article class="card ticket ticket-${o.status}">
     <header>
       <span class="avatar">${esc(o.customer_name.charAt(0).toUpperCase())}</span>
@@ -604,7 +630,8 @@ function orderCard(o) {
     <p class="where"><strong>${esc(place)}</strong><span>${esc(o.recess_slot)}</span>${o.phone ? `<a href="tel:${esc(o.phone)}">${esc(o.phone)}</a>` : ''}</p>
     <ul class="lines">${o.items.map((i) => `<li>${thumbOf(i)}<span>${i.qty} x ${esc(i.name)}${esc(colorOf(i))}</span><strong>${i.qty * i.price} F</strong></li>`).join('')}</ul>
     <p class="total"><span>Total</span><strong>${o.total} F</strong></p>
-    ${delivered ? `<p class="pill ${rest > 0 ? 'pill-due' : 'pill-livrée'}">${rest > 0 ? `Reste ${rest} F` : 'Payée'}</p>` : ''}
+    ${delivered || o.amount_paid ? `<p class="pill ${rest > 0 ? 'pill-due' : 'pill-livrée'}">${rest > 0 ? `Reste ${rest} F` : 'Payée'}${methods ? ` - ${methods}` : ''}</p>` : ''}
+    ${claim}
     ${o.note && pending ? `<p class="bubble">${esc(o.note)}</p>` : ''}
     ${main ? `<div class="actions">${main}</div>` : ''}
     <details class="more"><summary>Autres actions</summary><div class="actions small">${other}</div></details>
@@ -619,16 +646,29 @@ function renderPrep() {
     const totals = new Map();
     for (const item of list.flatMap((o) => o.items).filter((i) => i.pid)) {
       const label = `${item.name}${colorOf(item)}`;
-      totals.set(label, (totals.get(label) ?? 0) + item.qty);
+      const photo = item.photo || products.find((p) => p.id === item.pid)?.image_url;
+      totals.set(label, { photo, qty: (totals.get(label)?.qty ?? 0) + item.qty });
     }
-    const places = list.map((o) => `<li><strong>${esc(o.room)}</strong> - ${esc(o.customer_name)} : ${esc(o.items.filter((i) => i.pid).map((i) => `${i.qty} x ${i.name}${colorOf(i)}`).join(', '))}</li>`).sort();
-    return `<article class="card space-y-2">
-      <h3 class="font-display text-xl">${esc(slot)}</h3>
-      <ul class="lines">${[...totals].map(([name, qty]) => `<li><span>${esc(name)}</span><strong>${qty}</strong></li>`).join('')}</ul>
-      <p class="font-semibold">À livrer</p>
-      <ul class="space-y-1 text-sm">${places.join('')}</ul>
+    const tiles = [...totals].map(([name, { photo, qty }]) => `<figure class="tile">
+      ${photo ? `<img src="${esc(photo)}" alt="">` : `<span class="no-photo">${esc(name.charAt(0))}</span>`}
+      <strong>${qty}</strong><figcaption>${esc(name)}</figcaption></figure>`).join('');
+    const drops = list.map((o) => `<li class="drop">
+      <div class="min-w-0 flex-1"><p class="font-semibold">${esc(o.customer_name)}</p><p class="text-sm">${esc(o.room)}</p>
+        <p>${payState(o)}</p>
+        <p class="chips">${o.items.filter((i) => i.pid).map((i) => `<span>${i.qty} ${esc(i.name)}${esc(colorOf(i))}</span>`).join('')}</p></div>
+      <button type="button" class="btn" data-order="${o.id}" data-state="livrée">Livrée</button></li>`).join('');
+    return `<article class="card space-y-3">
+      <header class="slot"><h3 class="font-display text-xl">${esc(slot)}</h3><span class="pill pill-nouvelle">${list.length} commande(s)</span></header>
+      <div class="tiles">${tiles}</div>
+      <ul class="drops">${drops}</ul>
     </article>`;
-  }).join('') || '<p>Rien à préparer.</p>';
+  }).join('') || '<p class="card">Rien à préparer.</p>';
+  const unpaid = orders.filter((o) => owed(o) > 0);
+  if (unpaid.length) {
+    $('prepList').insertAdjacentHTML('beforeend', `<article class="card space-y-2"><h3 class="font-display text-xl">Livrées, pas encore payées</h3>
+      <ul>${unpaid.map((o) => `<li class="drop"><div class="min-w-0 flex-1"><p class="font-semibold">${esc(o.customer_name)}</p><p>${payState(o)}</p></div>
+        <button type="button" class="btn" data-full="${o.id}">Encaisser</button></li>`).join('')}</ul></article>`);
+  }
 }
 
 function profit(list) {
@@ -642,9 +682,8 @@ function profit(list) {
 function suggestPrices() {
   const unit = (Number($('lotCost').value) + Number($('lotExtra').value)) / Number($('lotQty').value);
   const market = Number($('marketPrice').value);
-  const round = (value) => Math.ceil(value / 25) * 25;
-  const options = [['Prix d\'appel', 1.3], ['Prix conseillé', 1.5], ['Prix élevé', 1.8]].map(([label, factor]) => {
-    const price = round(unit * factor);
+    const options = [['Prix d\'appel', 1.3], ['Prix conseillé', 1.5], ['Prix élevé', 1.8]].map(([label, factor]) => {
+    const price = priceFor(unit, factor);
     const note = !market ? '' : price > market ? 'au-dessus des autres' : price < market ? 'moins cher que les autres' : 'comme les autres';
     return `<article class="card"><p class="font-semibold">${label} : ${price} F</p>
       <p class="text-sm">Tu gagnes ${Math.round(price - unit)} F par article ${note ? `- ${note}` : ''}</p></article>`;
@@ -667,6 +706,8 @@ function renderAdmin() {
   const active = orders.filter((o) => o.status !== 'annulée');
   $('adminBtn').textContent = fresh ? `Espace Norel (${fresh})` : 'Espace Norel';
   $('globalSummary').textContent = `Les deux parties : ${sum(active, (o) => o.amount_paid)} F encaissés, ${sum(active, owed)} F à récupérer.`;
+  const claims = orders.filter((o) => o.claim_method && o.amount_paid < o.total).length;
+  $('claimCount').textContent = claims ? ` (${claims})` : '';
 
   const mine = orders.filter((o) => o.section === section);
   $('viewHelp').textContent = HELP[document.querySelector('[data-view][aria-pressed="true"]').dataset.view];
@@ -680,10 +721,11 @@ function renderAdmin() {
   }).join('');
 
   const shown = mine.filter((o) => filter === 'all'
-    || (filter === 'unpaid' ? owed(o) > 0 : o.status === filter));
+    || (filter === 'unpaid' ? owed(o) > 0 : filter === 'claim' ? o.claim_method && o.amount_paid < o.total : o.status === filter));
   $('adminOrders').innerHTML = shown.slice(0, 100).map(orderCard).join('') || '<p>Aucune commande ici.</p>';
 
   renderPrep();
+  renderNotifications();
   const sold = new Map();
   for (const item of paidList.flatMap((o) => o.items).filter((i) => i.pid)) {
     sold.set(item.name, (sold.get(item.name) ?? 0) + item.qty);
@@ -730,7 +772,7 @@ function renderAdmin() {
 function renderPhotoList() {
   $('photoList').innerHTML = editingPhotos.map((url) => `<figure class="text-center">
       <img src="${esc(url)}" alt="" class="thumb">
-      <button type="button" class="text-accent text-xs" data-remove-photo="${esc(url)}">Retirer</button>
+      <button type="button" class="btn-light text-xs" data-remove-photo="${esc(url)}">Retirer</button>
     </figure>`).join('');
 }
 
@@ -751,6 +793,7 @@ function showAdmin(visible) {
   $('admin').classList.toggle('hidden', !visible);
   $('shop').classList.toggle('hidden', visible);
   $('chatBtn').classList.toggle('hidden', visible);
+  $('favBtn').classList.toggle('hidden', visible);
   $('chat').classList.add('hidden');
   if (visible) $('cartBar').classList.add('hidden');
 }
@@ -836,6 +879,12 @@ async function compress(file) {
   return new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.82));
 }
 
+async function uploadPhoto(file, folder) {
+  const path = `${folder}/${crypto.randomUUID()}.jpg`;
+  check(await db.storage.from('photos').upload(path, await compress(file), { contentType: 'image/jpeg' }));
+  return db.storage.from('photos').getPublicUrl(path).data.publicUrl;
+}
+
 $('productForm').addEventListener('submit', async (event) => {
   event.preventDefault();
   const button = event.submitter;
@@ -846,6 +895,7 @@ $('productForm').addEventListener('submit', async (event) => {
     const row = {
       category: $('pCategory').value,
       name: $('pName').value.trim(),
+      hook: $('pHook').value.trim() || null,
       price: Number($('pPrice').value),
       description: $('pDescription').value.trim() || null,
       available: $('pAvailable').checked,
@@ -1010,6 +1060,12 @@ document.addEventListener('click', async (event) => {
     $('sectionFormTitle').textContent = 'Modifier la rubrique';
     $('sectionForm').scrollIntoView({ behavior: 'smooth' });
   }
+  if (data.details) {
+    const p = products.find((x) => x.id === data.details);
+    $('detailTitle').textContent = p.name;
+    $('detailText').textContent = p.description;
+    $('detailDialog').showModal();
+  }
   if (data.share) await share(data.share);
   if ('kind' in data) {
     kind = data.kind;
@@ -1036,7 +1092,11 @@ document.addEventListener('click', async (event) => {
     renderCart();
     animate($('cartBar'), 'bump');
     button.textContent = 'Ajouté';
-    setTimeout(() => { button.textContent = 'Ajouter au panier'; }, 900);
+    setTimeout(() => { button.textContent = 'Ajouter'; }, 900);
+  }
+  if (data.plus) {
+    cart.set(data.plus, cart.get(data.plus) + 1);
+    renderCart();
   }
   if (data.remove) {
     cart.get(data.remove) > 1 ? cart.set(data.remove, cart.get(data.remove) - 1) : cart.delete(data.remove);
@@ -1106,12 +1166,16 @@ document.addEventListener('click', async (event) => {
       $('view-' + view.dataset.view).classList.toggle('hidden', view !== button);
     }
     $('viewHelp').textContent = HELP[data.view];
-    const global = ['price', 'reviews', 'settings', 'prep', 'services', 'shopfront'].includes(data.view);
+      $('viewHelp').classList.toggle('hidden', !HELP[data.view]);
+    const global = ['price', 'reviews', 'settings', 'prep', 'services', 'shopfront', 'buy', 'requests', 'cleanup'].includes(data.view);
     $('sectionTabs').classList.toggle('hidden', global);
     $('summary').classList.toggle('hidden', data.view !== 'orders');
     const main = ['orders', 'prep', 'products'].includes(data.view);
-    $('moreMenu').classList.toggle('hidden', main);
-    $('moreBtn').setAttribute('aria-expanded', !main);
+    $('moreMenu').classList.add('hidden');
+    $('moreBtn').setAttribute('aria-expanded', false);
+    $('moreBtn').classList.toggle('current', !main);
+    $('viewTitle').textContent = button.textContent.trim();
+    window.scrollTo({ top: 0 });
   }
   if (data.filter) {
     filter = data.filter;
@@ -1122,12 +1186,7 @@ document.addEventListener('click', async (event) => {
     if (data.state === 'annulée' && !confirm('Annuler cette commande ?')) return;
     check(await db.from('orders').update({ status: data.state }).eq('id', data.order));
     await loadAdmin();
-  }
-  if (data.full) {
-    const order = orders.find((o) => String(o.id) === data.full);
-    if (!confirm(`${order.customer_name} a payé ${order.total - order.amount_paid} F ?`)) return;
-    check(await db.from('orders').update({ amount_paid: order.total }).eq('id', data.full));
-    await loadAdmin();
+    if (data.state === 'livrée') askPayment(data.order);
   }
   if (data.again) {
     for (const item of myOrders.find((o) => String(o.id) === data.again).items) {
@@ -1138,21 +1197,8 @@ document.addEventListener('click', async (event) => {
     $('cartDialog').showModal();
     notify('Les produits encore disponibles sont dans ton panier.');
   }
-  if (data.pay) {
-    const order = orders.find((o) => String(o.id) === data.pay);
-    const rest = order.total - order.amount_paid;
-    const answer = prompt(`Montant reçu en F (reste ${rest} F)`, rest);
-    if (answer === null) return;
-    const amount = Number(answer);
-    if (!Number.isInteger(amount) || amount < 1 || amount > rest) {
-      notify(`Saisis un montant entre 1 et ${rest} F.`);
-      return;
-    }
-    check(await db.from('orders').update({ amount_paid: order.amount_paid + amount }).eq('id', data.pay));
-    await loadAdmin();
-  }
   if (data.unpay && confirm('Remettre le montant payé à zéro ?')) {
-    check(await db.from('orders').update({ amount_paid: 0 }).eq('id', data.unpay));
+    check(await db.from('orders').update({ amount_paid: 0, payments: [] }).eq('id', data.unpay));
     await loadAdmin();
   }
   if (data.remind) {
@@ -1180,6 +1226,7 @@ document.addEventListener('click', async (event) => {
     $('pId').value = p.id;
     $('pCategory').value = p.category;
     $('pName').value = p.name;
+    $('pHook').value = p.hook ?? '';
     $('pPrice').value = p.price;
     $('pDescription').value = p.description || '';
     $('pAvailable').checked = p.available;
@@ -1331,7 +1378,7 @@ $('textForm').addEventListener('submit', async (event) => {
     room_enabled: $('roomEnabled').checked
   }).eq('id', true));
   await loadSettings();
-  notify('Textes enregistrés.');
+  notify('Vitrine enregistrée.');
 });
 
 $('sectionForm').addEventListener('submit', async (event) => {
@@ -1377,7 +1424,8 @@ $('toolsForm').addEventListener('submit', async (event) => {
   check(await db.from('shop_settings').update({
     cutoff_noon: $('cutoffNoon').value || null,
     cutoff_evening: $('cutoffEvening').value || null,
-    momo: $('momoInput').value.trim() || null
+    momo: $('momoInput').value.trim() || null,
+    flooz: $('floozInput').value.trim() || null
   }).eq('id', true));
   await loadSettings();
   notify('Réglages enregistrés.');
@@ -1385,7 +1433,10 @@ $('toolsForm').addEventListener('submit', async (event) => {
 
 $('serviceForm').addEventListener('submit', async (event) => {
   event.preventDefault();
+  const photo = $('servicePhoto').files[0];
   check(await db.from('services').insert({
+    hook: $('serviceHook').value.trim() || null,
+    image_url: photo ? await uploadPhoto(photo, 'services') : null,
     title: $('serviceTitle').value.trim(),
     details: $('serviceDetails').value.trim() || null,
     price_label: $('servicePrice').value.trim() || null
@@ -1410,5 +1461,3 @@ async function start() {
   openSharedArticle();
   watch();
 }
-
-start();
