@@ -16,8 +16,9 @@ const favorites = new Set(JSON.parse(localStorage.getItem('favorites') || '[]'))
 const HELP = {
   services: 'Les services que tu proposes. Les clients te contactent sur WhatsApp.',
   prep: '',
+  debts: '',
   requests: '',
-  cleanup: 'Ce qui est supprimé ne revient pas.',
+  cleanup: '',
   price: 'Des prix conseillés à partir de ce que tu as payé.',
   sales: 'Les articles les plus commandés, sans les commandes annulées.',
   reviews: 'Un avis n\'est visible par tous qu\'après ton accord.',
@@ -56,8 +57,9 @@ const TONES = {
 const esc = (value) => String(value ?? '').replace(/[&<>"']/g,
   (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-function notify(text) {
-  (document.querySelector('dialog[open]') ?? document.querySelector('main')).prepend($('message'));
+function notify(text, failed = false) {
+  $('message').classList.toggle('error', failed);
+  (document.activeElement?.closest('dialog[open]') ?? [...document.querySelectorAll('dialog[open]')].pop() ?? document.querySelector('main')).prepend($('message'));
   $('message').textContent = text;
   $('message').classList.remove('hidden');
   $('message').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -65,7 +67,7 @@ function notify(text) {
 
 function check({ data, error }) {
   if (error) {
-    notify(error.message);
+    notify(error.message, true);
     throw error;
   }
   return data;
@@ -219,6 +221,7 @@ function renderProducts() {
     const empty = list === 'favoris' ? 'Touche le cœur d\'un article pour le retrouver ici.' : 'Bientôt disponible.';
     $('list-' + list).innerHTML = items.map((p) => productCard(p, list)).join('') || `<p class="text-sm">${empty}</p>`;
   }
+  renderShowcase();
   lucide.createIcons();
 }
 
@@ -318,16 +321,27 @@ function answer(question) {
   if (named.length) {
     return named.map((p) => `${p.name} : ${p.price} F${p.colors?.length ? `, couleurs : ${p.colors.join(', ')}` : ''}${p.stock ? `, il en reste ${p.stock}` : ''}.`).join(' ');
   }
-  if (/annul/.test(q)) return 'Avec un compte, ouvre « Voir mes commandes » et annule tant que la commande est en attente.';
+  const numbers = [['TMoney', settings.momo], ['Flooz', settings.flooz]].filter(([, n]) => n).map(([l, n]) => `${l} : ${n}`).join(', ');
+  const last = myOrders.find((o) => o.status === 'nouvelle');
+  const debt = sum(myOrders, owed);
+  if (/annul/.test(q)) return 'Ouvre « Mes commandes », touche ta commande puis « Annuler ». C\'est possible tant qu\'elle est en attente et non payée. Il faut un compte.';
+  if (/ou est|suivi|ma commande|arrive|retard/.test(q)) {
+    if (!user) return 'Avec un compte, tu suis ta commande dans « Mes commandes ». Sinon écris-nous sur WhatsApp.';
+    return last ? `Ta commande de ${last.total} F est ${last.on_way ? 'en route' : 'en attente'}, prévue à ${last.recess_slot}.` : 'Tu n\'as aucune commande en attente.';
+  }
+  if (/dette|je dois|reste a payer/.test(q)) return user ? (debt ? `Il te reste ${debt} F à payer. Ouvre « Mes commandes », puis « À payer ».` : 'Tu ne dois rien.') : 'Connecte-toi pour voir ce que tu dois.';
+  if (/tmoney|flooz|mixx|mobile money|numero|envoy/.test(q)) return `${numbers ? `${numbers}. ` : ''}Dans « Mes commandes », touche « Payer par TMoney » ou Flooz et dis si l'argent est déjà envoyé ou pas encore.`;
+  if (/pay|argent|monnaie|espece/.test(q)) return 'Tu peux payer en espèces à la livraison, ou par TMoney ou Flooz, avant ou après.';
+  if (/demande|chercher|trouver|pour moi|service/.test(q)) return 'Ouvre « Services », puis « Faire une demande » : j\'achète pour toi, je cherche un produit ou je rends un autre service.';
+  if (/mot de passe|email|mail|modifier|compte|inscri|connex|prenom/.test(q)) return 'Touche l\'icône personne en haut. Tu peux créer un compte, ou modifier ton email, mot de passe, prénom, salle et numéro. Mot de passe oublié : page de connexion.';
+  if (/bonus|fidel|promo|reduction|cadeau/.test(q)) return 'Les promos sont marquées sur les articles. Les bonus offerts par Norel sont déduits tout seuls de ton panier.';
   if (/prix|combien|tarif|coute/.test(q)) return onSale.map((p) => `${p.name} : ${p.price} F`).join(', ') || 'Aucun article pour le moment.';
   if (/dispo|reste|stock|fini|vend|article|couleur/.test(q)) return onSale.length ? `Disponible : ${onSale.map((p) => p.name).join(', ')}.` : 'Tout est épuisé pour le moment.';
-  if (/livr|quartier|zone|retrait|recuper|salle|ou /.test(q)) {
+  if (/livr|quartier|zone|retrait|recuper|salle/.test(q)) {
     const list = zones.map((z) => `${z.name} (${z.fee} F, ${z.slot})`).join(', ');
     return `Tu peux recevoir en salle, passer récupérer ou écrire un autre lieu.${list ? ` Livraison : ${list}.` : ''}`;
   }
   if (/heure|horaire|quand|recre|ouvert|ferme/.test(q)) return `Les commandes sont ${settings.is_open ? 'ouvertes' : 'fermées'}. Horaires proposés : 14h30 – 14h45 et 16h45 – 17h15, ou écris le tien.`;
-  if (/pay|argent|monnaie|dette|flooz|mixx|tmoney/.test(q)) return 'Tu peux payer à la livraison, ou avant par TMoney ou Flooz. Signale-le ensuite dans Mes commandes.';
-  if (/compte|inscri|mot de passe|connex/.test(q)) return 'Touche l\'icône en haut à droite. Le compte est facultatif.';
   if (/command|panier|acheter/.test(q)) return 'Choisis une rubrique, ajoute au panier, puis touche le panier en bas.';
   if (/^(bonjour|bonsoir|salut|coucou|merci)/.test(q)) return 'Avec plaisir. Que veux-tu savoir ?';
   return null;
@@ -372,6 +386,7 @@ function renderSections() {
     ${x.image_url ? `<img src="${esc(x.image_url)}" alt="" class="cover">` : ''}
     <p class="font-semibold">${esc(x.label)} ${x.visible ? '' : '(masquée)'}</p>
     <button type="button" class="btn w-full" data-edit-section="${x.id}">Modifier</button>
+    <button type="button" class="btn-light w-full" data-drop-section="${x.id}">Supprimer</button>
   </article>`).join('');
   lucide.createIcons();
 }
@@ -405,11 +420,12 @@ async function loadChat() {
     $('chatLog').innerHTML = '<p class="bubble">Bonjour, pose ta question ou touche un bouton.</p>'
       + chats.map(bubble).join('') + local.join('');
     $('chatLog').scrollTop = $('chatLog').scrollHeight;
+    renderNotifications();
     return;
   }
   $('adminChats').innerHTML = [...new Set(chats.map((m) => m.user_id))].map((id) => {
     const account = accounts.find((a) => a.user_id === id);
-    return `<article class="card space-y-2">
+    return `<article class="card space-y-2" data-card="messages-${id}">
       <p class="font-semibold">${esc(account?.first_name || 'Client')} - ${esc(account?.room || account?.address || '')}</p>
       <div class="chat-log">${chats.filter((m) => m.user_id === id).map(bubble).join('')}</div>
       <form class="flex gap-2" data-reply="${id}">
@@ -418,6 +434,7 @@ async function loadChat() {
       </form>
     </article>`;
   }).join('') || '<p>Aucune discussion.</p>';
+  renderNotifications();
 }
 
 async function sendChat(body, userId = user.id) {
@@ -476,29 +493,7 @@ async function loadDebt() {
   renderNotifications();
   renderCart();
   $('ordersBtn').classList.toggle('hidden', !mine.length);
-  $('historyList').innerHTML = mine.map((o) => `
-    <article class="card space-y-2">
-      <div class="flex items-center justify-between gap-2">
-        <p class="font-semibold">${new Date(o.created_at).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
-        <span class="pill pill-${o.status}">${o.status === 'nouvelle' ? 'En attente' : STATUS_LABELS[o.status]}</span>
-      </div>
-      ${tracking(o)}
-      <ul class="text-sm">${o.items.map((i) => `<li class="flex justify-between"><span>${thumbOf(i)}${i.qty} x ${esc(i.name)}${esc(colorOf(i))}</span><span>${i.qty * i.price} F</span></li>`).join('')}</ul>
-      <p class="flex justify-between border-t border-ink/10 pt-2 font-semibold"><span>Total</span><span>${o.total} F</span></p>
-      ${o.status === 'annulée' ? '' : o.status === 'livrée' && o.amount_paid < o.total
-        ? `<p class="balance balance-due">Reste à payer<strong>${o.total - o.amount_paid} F</strong></p>`
-        : o.amount_paid >= o.total
-          ? '<p class="balance balance-ok">Reste à payer<strong>0 F</strong></p>'
-          : `<p class="balance">Reste à payer<strong>${o.total - o.amount_paid} F</strong></p>`}
-      ${o.status === 'annulée' || o.amount_paid >= o.total ? '' : o.claim_method
-        ? `<p class="claim">Paiement ${METHODS[o.claim_method]} signalé. Norel doit confirmer.</p>`
-        : `${momoBlock()}<div class="actions">
-          <button type="button" class="btn-light" data-claim="${o.id}" data-method="tmoney">J'ai payé par TMoney</button>
-          <button type="button" class="btn-light" data-claim="${o.id}" data-method="flooz">J'ai payé par Flooz</button></div>`}
-      ${o.status === 'nouvelle' ? `<button type="button" class="btn w-full" data-nudge="${o.id}">Relancer</button>
-      <button type="button" class="btn-light w-full" data-cancel="${o.id}">Annuler ma commande</button>` : ''}
-      <button type="button" class="btn-light w-full" data-again="${o.id}">Commander à nouveau</button>
-    </article>`).join('');
+  renderHistory();
 }
 
 const shortDate = (value) => new Date(value).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
@@ -510,18 +505,27 @@ function renderNotifications() {
   if (isAdmin) return renderAdminNotices();
   notices = [];
   for (const o of myOrders) {
+    const open = { go: 'mine', target: String(o.id) };
     if (o.status === 'nouvelle' && (o.on_way || o.note)) {
-      notices.push({ id: `track-${o.id}-${o.on_way}-${o.note}`, tone: 'good', title: o.on_way ? "J'arrive avec ta commande" : 'Message sur ta commande', body: o.note || itemsText(o) });
+      notices.push({ ...open, id: `track-${o.id}-${o.on_way}-${o.note}`, tone: 'good', title: o.on_way ? "J'arrive avec ta commande" : 'Message sur ta commande', body: o.note || itemsText(o) });
+    }
+    if (o.claim_refused_at && !o.claim_method && o.amount_paid < o.total) {
+      notices.push({ ...open, id: `refused-${o.id}-${o.claim_refused_at}`, tone: 'bad', title: 'Paiement non reçu', body: `Norel n'a pas reçu tes ${o.total - o.amount_paid} F. Vérifie puis signale de nouveau.` });
     }
     if (owed(o) > 0) {
-      notices.push({ id: `debt-${o.id}-${owed(o)}`, tone: 'bad', title: `Il te reste ${owed(o)} F à payer`, body: `${itemsText(o)} (commande du ${shortDate(o.created_at)})` });
+      notices.push({ ...open, id: `debt-${o.id}-${owed(o)}`, tone: 'bad', title: `Il te reste ${owed(o)} F à payer`, body: `${itemsText(o)} (commande du ${shortDate(o.created_at)})` });
     }
   }
   for (const m of allMessages.filter((x) => x.user_id === user.id && dueSections.includes(x.section))) {
-    notices.push({ id: `msg-${m.id}`, tone: 'bad', title: 'Rappel de Norel', body: m.body });
+    notices.push({ id: `msg-${m.id}`, go: 'mine', target: String(myOrders.find((o) => owed(o) > 0)?.id), tone: 'bad', title: 'Rappel de Norel', body: m.body });
+  }
+  const reply = chats.at(-1);
+  if (reply?.from_admin) notices.push({ id: `chat-${reply.id}`, go: 'chat', tone: 'info', title: 'Norel t\'a répondu', body: reply.body });
+  for (const r of requests.filter((x) => x.reply || x.status !== 'nouvelle')) {
+    notices.push({ id: `answer-${r.id}-${r.status}-${r.reply}`, go: 'services', target: String(r.id), tone: 'info', title: `Ta demande est ${r.status === 'nouvelle' ? 'lue' : r.status}`, body: r.reply || r.body });
   }
   for (const b of bonuses.filter((x) => x.user_id === user.id && x.remaining > 0)) {
-    notices.push({ id: `bonus-${b.id}`, tone: 'good', title: 'Tu as un bonus', body: `${b.remaining} F offerts sur ta prochaine commande.` });
+    notices.push({ id: `bonus-${b.id}`, go: '', tone: 'good', title: 'Tu as un bonus', body: `${b.remaining} F offerts sur ta prochaine commande.` });
   }
   showNotices();
 }
@@ -530,9 +534,17 @@ function showNotices() {
   const unread = notices.filter((n) => !seen.has(n.id)).length;
   $('bellCount').textContent = unread;
   $('bellCount').classList.toggle('hidden', !unread);
-  $('bellList').innerHTML = notices.map((n) => `<${n.go ? `button type="button" data-go="${n.go}"` : 'div'} class="notice notice-${n.tone}">
-    <span class="min-w-0 flex-1"><span class="notice-title block">${esc(n.title)}</span><span class="notice-body block">${esc(n.body)}</span></span>
-  </${n.go ? 'button' : 'div'}>`).join('') || '<p>Rien de nouveau.</p>';
+  const items = [...notices].sort((x, y) => seen.has(x.id) - seen.has(y.id)).map((n) => {
+    const read = seen.has(n.id);
+    return `<div class="notice notice-${n.tone} ${read ? 'read' : 'unread'}">
+      <button type="button" class="notice-open" ${n.go ? `data-open="${esc(n.id)}"` : `data-read="${esc(n.id)}"`}>
+        <span class="notice-title block">${esc(n.title)}</span><span class="notice-body block">${esc(n.body)}</span></button>
+      ${read ? '<span class="text-xs">Lu</span>' : `<button type="button" class="btn-light text-xs" data-read="${esc(n.id)}">Marquer lu</button>`}
+    </div>`;
+  }).join('');
+  $('bellList').innerHTML = items
+    ? `${unread ? '<button type="button" class="btn-light w-full" data-readall>Tout marquer comme lu</button>' : ''}${items}`
+    : '<p>Rien de nouveau.</p>';
 }
 
 function tracking(order) {
@@ -609,7 +621,7 @@ function orderCard(o) {
       ? button(`data-full="${o.id}"`, `Argent reçu (${rest} F)`, 'btn big') + button(`data-pay="${o.id}"`, 'Payé en partie')
       : '';
   const claim = o.claim_method && rest > 0 ? `<div class="claim">
-    <p>Dit avoir payé par <strong>${METHODS[o.claim_method]}</strong>${o.claim_ref ? ` (réf. ${esc(o.claim_ref)})` : ''}. Vérifie ton téléphone.</p>
+    <p>${o.claim_sent === false ? 'Compte payer' : 'Dit avoir envoyé'} par <strong>${METHODS[o.claim_method]}</strong>${o.claim_ref ? ` (réf. ${esc(o.claim_ref)})` : ''}. ${o.claim_sent === false ? 'Pas encore envoyé.' : 'Vérifie ton téléphone.'}</p>
     <div class="actions">${button(`data-full="${o.id}"`, 'Argent reçu', 'btn')}${button(`data-noclaim="${o.id}"`, 'Rien reçu')}</div></div>` : '';
   const methods = [...new Set((o.payments ?? []).map((p) => METHODS[p.method]))].join(', ');
   const other = (pending
@@ -618,7 +630,7 @@ function orderCard(o) {
     + (pending && rest > 0 ? button(`data-full="${o.id}"`, 'Argent reçu') : '')
     + (o.amount_paid ? button(`data-unpay="${o.id}"`, 'Effacer le paiement') : '')
     + button(`data-erase="${o.id}"`, 'Supprimer');
-  return `<article class="card ticket ticket-${o.status}">
+  return `<article class="card ticket ticket-${o.status}" data-card="orders-${o.id}">
     <header>
       <span class="avatar">${esc(o.customer_name.charAt(0).toUpperCase())}</span>
       <div class="min-w-0 flex-1">
@@ -725,6 +737,8 @@ function renderAdmin() {
   $('adminOrders').innerHTML = shown.slice(0, 100).map(orderCard).join('') || '<p>Aucune commande ici.</p>';
 
   renderPrep();
+  renderPeople();
+  renderToday();
   renderNotifications();
   const sold = new Map();
   for (const item of paidList.flatMap((o) => o.items).filter((i) => i.pid)) {
@@ -733,27 +747,6 @@ function renderAdmin() {
   $('salesList').innerHTML = [...sold].sort((a, b) => b[1] - a[1]).slice(0, 10)
     .map(([name, qty], i) => `<li class="flex justify-between"><span>${i + 1}. ${esc(name)}</span><strong>${qty} vendus</strong></li>`).join('') || '<li>Aucune vente.</li>';
   $('salesList').insertAdjacentHTML('beforeend', `<li class="flex justify-between border-t pt-2"><span>Bénéfice estimé (articles avec prix d'achat)</span><strong>${profit(mine)} F</strong></li>`);
-
-  const mineOf = (id) => mine.filter((o) => o.user_id === id && o.status !== 'annulée');
-  const dueOf = (id) => sum(mineOf(id), owed);
-  const sorted = [...accounts].sort((a, b) => dueOf(b.user_id) - dueOf(a.user_id));
-  $('adminAccounts').innerHTML = sorted.map((a) => {
-    const due = dueOf(a.user_id);
-    let phone = String(a.phone || '').replace(/\D/g, '');
-    if (phone.length === 8) phone = '228' + phone;
-    const text = `Bonjour ${a.first_name || ''}, il te reste ${due} F à régler à L'Atelier de Norel (${SECTIONS[section].label}). Merci.`;
-    return `<article class="card space-y-2 text-sm">
-      <div class="flex items-center justify-between gap-2">
-        <p class="text-lg font-semibold">${esc(a.first_name || 'Sans prénom')}</p>
-        <span class="pill ${due ? 'pill-due' : 'pill-livrée'}">${due ? `Doit ${due} F` : 'À jour'}</span>
-      </div>
-      <dl class="info">${a.room ? `<dt>Salle</dt><dd>${esc(a.room)}</dd>` : ''}<dt>Lieu</dt><dd>${esc(a.address || 'Non renseigné')}</dd><dt>Commandes</dt><dd>${mineOf(a.user_id).length}</dd></dl>
-      <p>${esc(a.phone || 'Pas de numéro')}<br>${esc(a.email)}</p>
-      ${loyaltySummary(a.user_id)}
-      ${due ? `<button class="btn w-full" data-remind="${a.user_id}">Rappel sur le site</button>
-      <a class="btn-light block text-center" target="_blank" rel="noopener" href="https://wa.me/${phone}?text=${encodeURIComponent(text)}">Rappel sur WhatsApp</a>` : ''}
-    </article>`;
-  }).join('') || '<p>Aucun compte client.</p>';
 
   $('adminProducts').innerHTML = products.filter((p) => p.category === section).map((p) => `
     <article class="card space-y-2">
@@ -982,7 +975,10 @@ $('orderForm').addEventListener('submit', async (event) => {
     cart.clear();
     renderCart();
     $('cartDialog').close();
+    $('donePay').classList.toggle('hidden', !user);
+    $('doneThanks').textContent = `Merci ${name}, ta commande est bien notée. À très vite !`;
     $('doneDialog').showModal();
+    celebrate();
     await loadProducts();
     renderCart();
     if (user && !isAdmin) await loadDebt();
@@ -1167,10 +1163,10 @@ document.addEventListener('click', async (event) => {
     }
     $('viewHelp').textContent = HELP[data.view];
       $('viewHelp').classList.toggle('hidden', !HELP[data.view]);
-    const global = ['price', 'reviews', 'settings', 'prep', 'services', 'shopfront', 'buy', 'requests', 'cleanup'].includes(data.view);
+    const global = ['price', 'reviews', 'settings', 'prep', 'services', 'shopfront', 'buy', 'requests', 'cleanup', 'debts'].includes(data.view);
     $('sectionTabs').classList.toggle('hidden', global);
     $('summary').classList.toggle('hidden', data.view !== 'orders');
-    const main = ['orders', 'prep', 'products'].includes(data.view);
+    const main = ['orders', 'prep', 'products', 'debts'].includes(data.view);
     $('moreMenu').classList.add('hidden');
     $('moreBtn').setAttribute('aria-expanded', false);
     $('moreBtn').classList.toggle('current', !main);
@@ -1280,9 +1276,6 @@ $('reviewsBtn').addEventListener('click', () => $('reviewsDialog').showModal());
 $('bellBtn').addEventListener('click', () => {
   window.Notification?.requestPermission();
   $('bellDialog').showModal();
-  notices.forEach((n) => seen.add(n.id));
-  localStorage.setItem('seen', JSON.stringify([...seen].slice(-200)));
-  $('bellCount').classList.add('hidden');
 });
 $('moreBtn').addEventListener('click', () => {
   const hidden = $('moreMenu').classList.toggle('hidden');

@@ -3,9 +3,20 @@ const $ = (id) => document.getElementById(id);
 let signup = false;
 let recovering = false;
 
-function notify(text) {
-  $('message').textContent = text;
-  $('message').classList.remove('hidden');
+const ERRORS = [
+  [/invalid login/i, 'Email ou mot de passe incorrect.'],
+  [/already registered/i, 'Un compte existe déjà avec cet email.'],
+  [/not confirmed/i, 'Confirme d\'abord ton email : regarde ta boîte mail.'],
+  [/invalid.*email|validate email/i, 'Cet email n\'est pas valide.'],
+  [/password/i, 'Mot de passe refusé : au moins 8 caractères, différent de l\'ancien et pas trop simple.'],
+  [/rate limit|too many|seconds/i, 'Trop d\'essais. Attends quelques minutes.']
+];
+
+function notify(text, failed = false) {
+  const box = $(recovering ? 'recoveryMessage' : 'message');
+  box.textContent = failed ? ERRORS.find(([pattern]) => pattern.test(text))?.[1] ?? text : text;
+  box.className = failed ? 'alert error' : 'alert';
+  box.scrollIntoView({ block: 'center' });
 }
 
 function setMode(value) {
@@ -15,6 +26,9 @@ function setMode(value) {
   $('switchBtn').textContent = signup ? "J'ai déjà un compte" : 'Créer un compte';
   $('profileFields').classList.toggle('hidden', !signup);
   $('forgotBtn').classList.toggle('hidden', signup);
+  $('confirmBox').classList.toggle('hidden', !signup);
+  $('confirm').required = signup;
+  $('message').classList.add('hidden');
   $('firstName').required = signup;
   $('room').required = false;
   $('otherRoom').required = signup && $('room').value === 'other';
@@ -35,6 +49,7 @@ async function showSession() {
 
 $('authForm').addEventListener('submit', async (event) => {
   event.preventDefault();
+  if (signup && $('password').value !== $('confirm').value) return notify('Les deux mots de passe sont différents.', true);
   $('submitBtn').disabled = true;
   const email = $('email').value;
   const password = $('password').value;
@@ -48,13 +63,13 @@ $('authForm').addEventListener('submit', async (event) => {
     ? await db.auth.signUp({ email, password, options: { data: profile } })
     : await db.auth.signInWithPassword({ email, password });
   $('submitBtn').disabled = false;
-  if (error) return notify(error.message);
+  if (error) return notify(error.message, true);
   if (!data.session) return notify('Confirme ton email, puis connecte-toi.');
   if (signup) {
     const saved = await db.from('profiles').upsert({ id: data.user.id, ...profile });
-    if (saved.error) return notify(saved.error.message);
+    if (saved.error) return notify(saved.error.message, true);
   }
-  location.href = 'index.html';
+  location.href = signup ? 'index.html?bienvenue' : 'index.html';
 });
 
 $('room').innerHTML = '<option value="">Aucune salle</option>'
@@ -83,19 +98,26 @@ db.auth.onAuthStateChange((event) => {
 
 $('forgotBtn').addEventListener('click', async () => {
   const email = $('email').value.trim();
-  if (!email) return notify('Saisis ton email, puis clique de nouveau.');
+  if (!email) return notify('Saisis ton email, puis clique de nouveau.', true);
   const { error } = await db.auth.resetPasswordForEmail(email, {
     redirectTo: new URL('connexion.html', location.href).href
   });
-  notify(error ? error.message : 'Si un compte existe, un email vient de partir.');
+  notify(error ? error.message : 'Si un compte existe, un email vient de partir.', !!error);
 });
 
 $('recoveryForm').addEventListener('submit', async (event) => {
   event.preventDefault();
+  if ($('newPassword').value !== $('newConfirm').value) return notify('Les deux mots de passe sont différents.', true);
   const { error } = await db.auth.updateUser({ password: $('newPassword').value });
-  if (error) return notify(error.message);
+  if (error) return notify(error.message, true);
   location.href = 'index.html';
 });
 
 if (location.search === '?creer') setMode(true);
 showSession();
+
+document.addEventListener('change', (event) => {
+  if (!('reveal' in event.target.dataset)) return;
+  const type = event.target.checked ? 'text' : 'password';
+  event.target.closest('form').querySelectorAll('[autocomplete$="password"]').forEach((input) => { input.type = type; });
+});

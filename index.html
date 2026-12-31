@@ -5,21 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>L'Atelier de Norel</title>
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;1,500&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          colors: { cream: '#F8F5FD', accent: '#7C4DBE', ink: '#2F2142' },
-          fontFamily: {
-            display: ['"Playfair Display"', 'serif'],
-            sans: ['"Plus Jakarta Sans"', 'sans-serif']
-          }
-        }
-      }
-    };
-  </script>
+  
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="tailwind.css">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icon-192.png">
   <meta name="theme-color" content="#2F2142">
@@ -52,9 +40,14 @@
   <p id="message" role="status" class="hidden card text-sm"></p>
 
   <div id="shop" class="space-y-8">
+    <p id="welcome" class="welcome"></p>
     <section class="hero">
       <h2><span id="heroTitle">L'art de la pause gourmande</span> <em id="heroAccent">&amp; des détails qui vous subliment.</em></h2>
       <p id="heroText">Précommandez vos gourmandises, ou découvrez notre sélection d'accessoires.</p>
+    </section>
+    <section id="showcase" class="showcase hidden">
+      <h2 class="font-display text-2xl">Les nouveautés</h2>
+      <div id="showcaseList"></div>
     </section>
 
     <button id="installBtn" type="button" class="btn-light hidden mx-auto block">Installer l'application</button>
@@ -119,6 +112,7 @@
     <nav class="menu menu-main">
       <button type="button" data-view="orders" aria-pressed="true"><i data-lucide="clipboard-list"></i>Commandes</button>
       <button type="button" data-view="prep" aria-pressed="false"><i data-lucide="list-checks"></i>À préparer</button>
+      <button type="button" data-view="debts" aria-pressed="false"><i data-lucide="wallet"></i><span>Dettes<span id="debtCount"></span></span></button>
       <button type="button" data-view="products" aria-pressed="false"><i data-lucide="package"></i>Produits</button>
       <button id="moreBtn" type="button" aria-expanded="false"><i data-lucide="menu"></i>Plus</button>
     </nav>
@@ -126,7 +120,6 @@
       <h3>Mes clients</h3>
       <div class="menu">
         <button type="button" data-view="requests" aria-pressed="false"><i data-lucide="inbox"></i>Demandes<span id="requestCount"></span></button>
-        <button type="button" data-view="clients" aria-pressed="false"><i data-lucide="users"></i>Clients</button>
         <button type="button" data-view="messages" aria-pressed="false"><i data-lucide="megaphone"></i>Messages</button>
         <button type="button" data-view="reviews" aria-pressed="false"><i data-lucide="star"></i>Avis</button>
       </div>
@@ -144,7 +137,7 @@
       <h3>Outils</h3>
       <div class="menu">
         <button type="button" data-view="settings" aria-pressed="false"><i data-lucide="settings"></i>Réglages</button>
-        <button type="button" data-view="cleanup" aria-pressed="false"><i data-lucide="trash-2"></i>Nettoyer</button>
+        <button type="button" data-view="cleanup" aria-pressed="false"><i data-lucide="wrench"></i>Outils</button>
       </div>
     </div>
 
@@ -152,6 +145,7 @@
     <p id="viewHelp" class="card text-sm"></p>
 
     <section id="view-orders" class="space-y-3">
+      <div id="today" class="today"></div>
       <div class="filters">
         <button type="button" data-filter="nouvelle" aria-pressed="true">À livrer</button>
         <button type="button" data-filter="unpaid" aria-pressed="false">Non payées</button>
@@ -163,9 +157,25 @@
 
     <section id="view-prep" class="hidden"><div id="prepList" class="grid gap-3 sm:grid-cols-2"></div></section>
 
+    <section id="view-debts" class="hidden space-y-3">
+      <p id="debtTotal" class="balance balance-due"></p>
+      <div class="filters">
+        <button type="button" data-people="due" aria-pressed="true">Me doivent</button>
+        <button type="button" data-people="all" aria-pressed="false">Tout le monde</button>
+      </div>
+      <input id="peopleSearch" type="search" class="field" placeholder="Chercher un nom ou un numéro" aria-label="Chercher une personne">
+      <div id="debtList" class="space-y-3"></div>
+    </section>
+
     <section id="view-requests" class="hidden"><div id="adminRequests" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"></div></section>
 
-    <section id="view-cleanup" class="hidden"><div class="card space-y-2">
+    <section id="view-cleanup" class="hidden space-y-3">
+    <div class="card space-y-2">
+      <button id="backupBtn" type="button" class="btn big w-full">Télécharger une sauvegarde</button>
+      <button id="posterBtn" type="button" class="btn big w-full">Télécharger mon affiche QR code</button>
+    </div>
+    <div class="card space-y-2">
+      <p class="text-sm">Ce qui est supprimé ne revient pas. Fais une sauvegarde avant.</p>
       <button type="button" class="btn-light w-full" data-cleanup="annulees">Supprimer les commandes annulées</button>
       <button type="button" class="btn-light w-full" data-cleanup="terminees">Supprimer les commandes livrées et payées</button>
       <button type="button" class="btn-light w-full" data-cleanup="discussions">Vider les discussions</button>
@@ -186,10 +196,6 @@
       <div id="priceResult" class="space-y-2" aria-live="polite"></div>
     </section>
 
-    <section id="view-clients" class="hidden">
-      <div id="adminAccounts" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"></div>
-    </section>
-
     <section id="view-products" class="hidden space-y-3">
       <button id="addProduct" type="button" class="btn big w-full">+ Ajouter un article</button>
       <form id="productForm" class="card hidden space-y-2">
@@ -198,6 +204,7 @@
       <label class="block">Catégorie
         <select id="pCategory" class="field" aria-label="Catégorie"></select>
       </label>
+      <button id="pitchBtn" type="button" class="btn-light w-full">Proposer une description qui donne envie</button>
       <label class="block">Phrase accrocheuse (courte)
         <input id="pHook" class="field" maxlength="80" placeholder="Ex : La petite touche qui change tout">
       </label>
@@ -268,11 +275,13 @@
         <button class="btn big w-full">Répartir mon budget</button>
       </form>
       <div id="planResult" class="space-y-2" aria-live="polite"></div>
+      <div id="recapList" class="space-y-3"></div>
       <details id="wishBox" class="card">
         <summary class="font-semibold">+ Article que je veux acheter</summary>
         <form id="wishForm" class="space-y-2 pt-2">
           <input id="wId" type="hidden">
           <label class="block">Article<input id="wName" class="field" maxlength="60" required></label>
+          <label class="block">Photo (facultatif)<input id="wPhoto" type="file" accept="image/*" class="field"></label>
           <label class="block">Prix du lot de 12 en F<input id="wLot12" type="number" min="1" step="1" class="field"></label>
           <label class="block">Prix du lot de 6 (vide = calculé)<input id="wLot6" type="number" min="1" step="1" class="field"></label>
           <label class="block">Prix du lot de 3 (vide = calculé)<input id="wLot3" type="number" min="1" step="1" class="field"></label>
@@ -386,6 +395,10 @@
     <button type="button" data-ask="Comment se passe la livraison ?">Livraison</button>
     <button type="button" data-ask="Comment payer ?">Paiement</button>
     <button type="button" data-ask="Comment annuler ?">Annuler</button>
+    <button type="button" data-ask="Où est ma commande ?">Ma commande</button>
+    <button type="button" data-ask="Quel est le numéro TMoney ou Flooz ?">TMoney / Flooz</button>
+    <button type="button" data-ask="Je veux faire une demande">Demande spéciale</button>
+    <button type="button" data-ask="Modifier mon compte">Mon compte</button>
     <button type="button" id="humanBtn" aria-pressed="false">Parler à Norel</button>
   </div>
   <form id="chatForm" class="flex gap-2">
@@ -443,10 +456,12 @@
 
 <dialog id="doneDialog" class="sheet space-y-3">
   <h2 class="font-display text-2xl">Commande enregistrée</h2>
-  <p>Envoie le récapitulatif sur WhatsApp pour nous prévenir.</p>
+  <p id="doneThanks" class="font-semibold"></p>
+  <p>Norel la voit déjà dans son espace. WhatsApp est facultatif.</p>
+  <button id="donePay" type="button" class="btn-light hidden w-full" data-choose-payment>Payer par TMoney ou Flooz</button>
   <div id="doneMomo"></div>
-  <a id="waLink" class="btn block text-center" target="_blank" rel="noopener">Envoyer sur WhatsApp</a>
-  <button type="button" data-close class="btn-light w-full">Fermer</button>
+  <button type="button" data-close class="btn w-full">Terminé</button>
+  <a id="waLink" class="btn-light block text-center" target="_blank" rel="noopener">Envoyer aussi sur WhatsApp</a>
 </dialog>
 
 <dialog id="ordersDialog" class="sheet space-y-3">
@@ -480,6 +495,58 @@
     <button type="button" data-close aria-label="Fermer"><i data-lucide="x"></i></button>
   </div>
   <div id="bellList" class="space-y-2"></div>
+</dialog>
+
+<dialog id="claimDialog" class="sheet">
+  <form id="claimForm" class="space-y-3">
+    <div class="flex items-center justify-between">
+      <h2 id="claimTitle" class="font-display text-2xl"></h2>
+      <button type="button" data-close aria-label="Fermer"><i data-lucide="x"></i></button>
+    </div>
+    <div id="claimInfo" class="space-y-2"></div>
+    <fieldset class="space-y-2"><legend class="font-semibold">Où en es-tu ?</legend>
+      <label class="flex gap-2"><input type="radio" name="sent" value="no" checked> Pas encore, je l'envoie après</label>
+      <label class="flex gap-2"><input type="radio" name="sent" value="yes"> J'ai déjà envoyé</label>
+    </fieldset>
+    <label class="block">Référence de la transaction (facultatif)<input id="claimRef" class="field" maxlength="40"></label>
+    <button class="btn big w-full">Valider</button>
+  </form>
+</dialog>
+
+<dialog id="accountDialog" class="sheet">
+  <form id="accountForm" class="space-y-3">
+    <div class="flex items-center justify-between">
+      <h2 class="font-display text-2xl">Mon compte</h2>
+      <button type="button" data-close aria-label="Fermer"><i data-lucide="x"></i></button>
+    </div>
+    <label class="block">Prénom<input id="accountName" class="field" maxlength="60" required></label>
+    <label class="block">Salle<select id="accountRoom" class="field"></select></label>
+    <label class="block">Lieu d'habitation<input id="accountAddress" class="field" maxlength="100"></label>
+    <label class="block">Numéro de téléphone<input id="accountPhone" type="tel" class="field" maxlength="20"></label>
+    <label class="block">Email<input id="accountEmail" type="email" class="field" autocomplete="email" required></label>
+    <label class="block">Mot de passe actuel (pour changer de mot de passe)<input id="accountCurrent" type="password" class="field" autocomplete="current-password"></label>
+    <label class="block">Nouveau mot de passe (vide = inchangé)<input id="accountPassword" type="password" class="field" minlength="8" autocomplete="new-password"></label>
+    <label class="block">Confirme le nouveau mot de passe<input id="accountConfirm" type="password" class="field" autocomplete="new-password"></label>
+    <label class="flex gap-2"><input type="checkbox" data-reveal> Voir les mots de passe</label>
+    <button class="btn big w-full">Enregistrer</button>
+    <button id="logoutBtn" type="button" class="btn-light w-full">Se déconnecter</button>
+  </form>
+</dialog>
+
+<dialog id="extraDialog" class="sheet">
+  <form id="extraForm" class="space-y-3">
+    <div class="flex items-center justify-between">
+      <h2 class="font-display text-2xl">Ajouter au récap</h2>
+      <button type="button" data-close aria-label="Fermer"><i data-lucide="x"></i></button>
+    </div>
+    <input id="extraRecap" type="hidden">
+    <label class="block">Article<input id="extraName" class="field" maxlength="60" required></label>
+    <label class="block">Nombre de pièces<input id="extraUnits" type="number" min="1" step="1" class="field" required></label>
+    <label class="block">Prix total payé ou prévu en F<input id="extraCost" type="number" min="1" step="1" class="field" required></label>
+    <label class="block">Prix de vente d'une pièce (vide = conseillé)<input id="extraPrice" type="number" min="0" step="1" class="field"></label>
+    <label class="block">Photo (facultatif)<input id="extraPhoto" type="file" accept="image/*" class="field"></label>
+    <button class="btn w-full">Ajouter</button>
+  </form>
 </dialog>
 
 <dialog id="payDialog" class="sheet">
@@ -534,11 +601,15 @@
   <div id="viewerThumbs" class="flex flex-wrap gap-2"></div>
 </dialog>
 
-<script src="https://unpkg.com/lucide@latest"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="lucide.js"></script>
+<script src="supabase.js"></script>
 <script src="config.js"></script>
 <script src="app.js"></script>
 <script src="achats.js"></script>
 <script src="plus.js"></script>
+<script src="compte.js"></script>
+<script src="gestion.js"></script>
+<script src="qrcode.js"></script>
+<script src="extras.js"></script>
 </body>
 </html>

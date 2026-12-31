@@ -81,7 +81,8 @@ function renderPlan() {
     const price = item.sale_price || priceFor((goods + trip) / units);
     revenue += price * units;
     return `<article class="card advice">
-      <span class="rank">${index + 1}</span>
+      <label class="pick"><input type="checkbox" data-pick="${item.id}" checked aria-label="Garder ${esc(item.name)}"><span class="rank">${index + 1}</span></label>
+      ${item.image_url ? `<img src="${esc(item.image_url)}" alt="" class="thumb">` : ''}
       <div class="min-w-0 flex-1">
         <p class="font-semibold">${esc(item.name)}</p>
         <p>${lotText(sizes)} : <strong>${goods} F</strong></p>
@@ -102,7 +103,9 @@ function renderPlan() {
     </div>
     ${cards ? `<h3 class="font-display text-xl">Ce que je te conseille d'acheter</h3>${cards}` : '<p class="card">Ce budget ne suffit pour aucun lot.</p>'}
     ${trips ? `<ul class="card lines">${trips}</ul>` : ''}
+    ${cards ? '<div id="planSum" class="card"></div><button id="acceptPlan" type="button" class="btn big w-full">J\'accepte, fais le récapitulatif</button>' : ''}
     ${later ? `<div class="card"><p class="font-semibold">Pas cette fois</p><ul class="lines">${later}</ul></div>` : ''}`;
+  updatePlanSum();
 }
 
 async function loadPurchases() {
@@ -113,12 +116,14 @@ async function loadPurchases() {
     + suppliers.map((s) => `<option value="${s.id}">${esc(s.name)}</option>`).join('');
   $('wSupplier').value = chosen;
   $('wishList').innerHTML = wishes.map((w) => `<article class="card space-y-2">
+    ${w.image_url ? `<img src="${esc(w.image_url)}" alt="" class="service-photo">` : ''}
     <div class="flex justify-between gap-2"><p class="font-semibold">${esc(w.name)}</p><span class="pill pill-nouvelle">${PRIORITIES[w.priority]}</span></div>
     <div class="grid grid-cols-3 gap-2">${LOTS.map((size) => stat(`${lotPrices(w)[size]} F`, `lot de ${size}`)).join('')}</div>
     <p class="text-sm">${w.people} intéressée(s), ${w.qty} au maximum. Prix conseillé : ${w.sale_price || priceFor(lotPrices(w)[12] / 12)} F</p>
     <div class="actions small">
       <button type="button" class="btn-light" data-wish-edit="${w.id}">Modifier</button>
-      <button type="button" class="btn-light" data-wish-delete="${w.id}">Acheté ou retiré</button>
+      <button type="button" class="btn" data-buy-now="${w.id}">J'ai acheté</button>
+      <button type="button" class="btn-light" data-wish-delete="${w.id}">Retirer</button>
     </div></article>`).join('') || '<p>Aucun article à acheter.</p>';
   $('supplierList').innerHTML = suppliers.map((s) => `<article class="card space-y-2">
     <p class="font-semibold">${esc(s.name)}</p>
@@ -157,8 +162,11 @@ $('wishForm').addEventListener('submit', async (event) => {
   event.preventDefault();
   const lots = lotValues();
   if (!LOTS.some((size) => lots[`lot${size}`])) return notify('Écris le prix d\'au moins un lot.');
+  const file = $('wPhoto').files[0];
+  const previous = wishes.find((w) => String(w.id) === $('wId').value)?.image_url;
   await save('wishes', $('wId').value, {
     ...lots,
+    ...(file ? { image_url: await uploadPhoto(file, 'achats') } : {}),
     name: $('wName').value.trim(),
     unit_cost: Math.max(1, Math.round(lotPrices(lots)[12] / 12)),
     sale_price: Number($('wSale').value) || 0,
@@ -167,6 +175,7 @@ $('wishForm').addEventListener('submit', async (event) => {
     priority: Number($('wPriority').value),
     supplier_id: Number($('wSupplier').value) || null
   });
+  if (file && previous) await removePhoto(previous);
   event.target.reset();
   $('wId').value = '';
   previewLots();
@@ -202,8 +211,10 @@ $('view-buy').addEventListener('click', async (event) => {
     $('supplierBox').open = true;
   }
   for (const [key, table] of [['wishDelete', 'wishes'], ['supplierDelete', 'suppliers']]) {
-    if (data[key] && confirm('Confirmer la suppression ?')) {
+    if (data[key] && confirm('Retirer définitivement ?')) {
+      const image = table === 'wishes' ? wishes.find((w) => String(w.id) === data[key])?.image_url : null;
       check(await db.from(table).delete().eq('id', data[key]));
+      if (image) await removePhoto(image);
       await loadPurchases();
     }
   }
