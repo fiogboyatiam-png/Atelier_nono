@@ -2083,3 +2083,173 @@ h2.font-display::after {
   25% { translate: -6px 0; }
   75% { translate: 6px 0; }
 }
+
+/* Téléphones : encoche, barre d'accueil, clavier */
+.topbar {
+  padding-top: max(0.75rem, env(safe-area-inset-top));
+}
+
+body .account {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+#whoName {
+  max-width: 7rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#whoName:empty {
+  display: none;
+}
+
+body .cart-bar,
+body .chat-btn {
+  bottom: calc(1rem + env(safe-area-inset-bottom));
+}
+
+body .sheet {
+  max-height: 90vh;
+  max-height: 90dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: calc(1.25rem + env(safe-area-inset-bottom));
+}
+
+.sheet > form {
+  background: inherit;
+}
+
+/* La croix reste visible quand on fait défiler une fenêtre */
+.sheet > form > .justify-between:first-child,
+.sheet > .justify-between:first-child {
+  position: sticky;
+  top: -1.25rem;
+  z-index: 5;
+  padding-block: 0.5rem;
+  background: inherit;
+}
+
+.sheet [data-close][aria-label="Fermer"],
+#chatClose {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+}
+
+body .chat:not(.hidden) {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  bottom: calc(5.5rem + env(safe-area-inset-bottom));
+  max-height: calc(100vh - 7rem);
+  max-height: calc(100dvh - 7rem - env(safe-area-inset-top));
+  overflow: hidden;
+}
+
+body .chat > * {
+  flex: none;
+  margin-top: 0;
+}
+
+body .chat .chat-log {
+  flex: 1 1 8rem;
+  min-height: 3rem;
+  max-height: none;
+}
+
+body .chat .filters {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+}
+
+body .chat .filters button {
+  flex: none;
+}
+
+.contact {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  margin-block: 0.35rem;
+  text-align: center;
+}
+
+.promise {
+  display: flex;
+  align-items: end;
+  gap: 0.5rem;
+}
+
+.promise label {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.85rem;
+}
+
+.pick-list {
+  display: grid;
+  gap: 0.5rem;
+  max-height: 14rem;
+  overflow-y: auto;
+}
+
+.install-steps {
+  padding-left: 1.25rem;
+  list-style: decimal;
+  line-height: 1.8;
+}
+
+@media (max-width: 640px) {
+  body .chat:not(.hidden) {
+    right: 0.5rem;
+    left: 0.5rem;
+    width: auto;
+    height: calc(var(--view, 100dvh) - 1rem - env(safe-area-inset-top));
+    bottom: calc(0.5rem + var(--keyboard, 0px));
+    max-height: none;
+  }
+
+  /* Empêche l'iPhone de zoomer quand on écrit */
+  body input.field,
+  body select.field,
+  body textarea.field {
+    font-size: 16px;
+  }
+}
+
+#logoutTop:not(.hidden),
+body .account {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .topbar > div:last-child {
+    gap: 0.4rem;
+  }
+
+  body .topbar .btn,
+  body .topbar .btn-light {
+    padding: 0.45rem 0.7rem;
+    font-size: 0.85rem;
+  }
+
+  body .topbar .btn-light svg {
+    width: 1.15rem;
+    height: 1.15rem;
+  }
+
+  #whoName {
+    max-width: 4.5rem;
+  }
+}

@@ -42,7 +42,7 @@ function renderAdminNotices() {
     id: `chat-${m.id}`, go: 'messages', target: m.user_id, tone: 'info',
     title: `Message de ${accounts.find((x) => x.user_id === m.user_id)?.first_name || 'un client'}`, body: m.body
   }));
-  notices = [...claims, ...written, ...asked, ...fresh];
+  notices = [...claims, ...promiseNotices(), ...written, ...asked, ...fresh];
   showNotices();
 }
 
@@ -78,7 +78,8 @@ async function loadRequests() {
     <p>${esc(r.body)}</p>
     ${r.budget ? `<p class="font-semibold">Budget : ${r.budget} F</p>` : ''}
     ${r.reply ? `<p class="bubble">${esc(r.reply)}</p>` : ''}
-    <a class="btn-light block text-center" href="tel:${esc(r.phone)}">Appeler ${esc(r.phone)}</a>
+    <p class="text-sm">${esc(r.phone)}</p>
+    ${contactLinks(r.phone, `Bonjour ${r.name}, c'est L'Atelier de Norel, au sujet de ta demande : ${r.body}`)}
     <div class="actions small">
       <button type="button" class="btn" data-request="${r.id}" data-status="acceptée">Accepter</button>
       <button type="button" class="btn-light" data-reply="${r.id}">Répondre</button>
@@ -149,6 +150,11 @@ $('requestBtn').addEventListener('click', () => {
 
 $('requestForm').addEventListener('submit', async (event) => {
   event.preventDefault();
+  // La fenêtre WhatsApp doit s'ouvrir tout de suite, sinon l'iPhone la bloque
+  if (event.submitter?.value === 'wa') {
+    const text = `Bonjour, c'est ${$('rName').value}. Ma demande : ${$('rBody').value}${$('rBudget').value ? ` (budget ${$('rBudget').value} F)` : ''}`;
+    window.open(`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+  }
   check(await db.rpc('send_request', {
     p_name: $('rName').value,
     p_phone: $('rPhone').value,

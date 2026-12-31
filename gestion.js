@@ -70,19 +70,24 @@ function renderPeople() {
 
 // Descriptions : des modèles de phrases choisis selon le nom de l'article
 const PITCHES = [
-  [/boucle/, ['Le détail qui illumine ton visage', 'Des boucles d\'oreilles légères et élégantes, à porter en cours comme en sortie. Elles réveillent la tenue la plus simple.']],
-  [/bracelet|gourmette/, ['Ton poignet mérite mieux', 'Un bracelet fin et chic qui va avec tout. À porter seul ou à superposer, et à offrir sans hésiter.']],
-  [/collier|chaine|pendentif/, ['La touche qui change tout', 'Un collier délicat qui met ton décolleté en valeur. Simple le matin, parfait pour le soir.']],
-  [/bague/, ['Une main qu\'on remarque', 'Une bague jolie et facile à porter, pour te faire plaisir ou faire plaisir.']],
-  [/foulard|fourlard|bandeau|voile/, ['La couleur qui te va', 'Doux et pratique, il se noue de mille façons et donne du style en quelques secondes.']],
-  [/montre/, ['L\'élégance à l\'heure', 'Une montre sobre et stylée qui complète ta tenue au quotidien.']],
-  [/sac|trousse|pochette/, ['Tout ton monde, avec style', 'Pratique et joli, il garde tes affaires à portée de main sans alourdir ta tenue.']],
-  [/pain|chocolat|gateau|biscuit/, ['La pause qui fait du bien', 'Gourmand à souhait, parfait pour tenir jusqu\'à la fin de la journée. Précommande avant qu\'il n\'y en ait plus.']]
+  [/boucle/, [['Le détail qui illumine ton visage', 'Des boucles d\'oreilles légères et élégantes, à porter en cours comme en sortie. Elles réveillent la tenue la plus simple.'], ['Elles font toute la différence', 'Une paire qui attrape la lumière et se porte avec une robe comme avec un jean.'], ['Ose un peu plus', 'Des boucles qui donnent du caractère à une coiffure simple.']]],
+  [/bracelet|gourmette/, [['Ton poignet mérite mieux', 'Un bracelet fin et chic qui va avec tout. À porter seul ou à superposer, et à offrir sans hésiter.'], ['Discret mais remarqué', 'Il se glisse au poignet et habille la tenue sans en faire trop.'], ['Un cadeau qui plaît', 'Pour toi ou pour quelqu\'un que tu aimes, il se porte tous les jours.']]],
+  [/collier|chaine|pendentif/, [['La touche qui change tout', 'Un collier délicat qui met ton décolleté en valeur. Simple le matin, parfait pour le soir.'], ['Près du coeur', 'Un collier fin qui se porte seul ou avec d\'autres, selon ton humeur.'], ['Simple et chic', 'Il relève un haut uni en une seconde.']]],
+  [/bague/, [['Une main qu\'on remarque', 'Une bague jolie et facile à porter, pour te faire plaisir ou faire plaisir.'], ['Petite mais présente', 'Elle accompagne tes gestes et se porte du matin au soir.']]],
+  [/foulard|fourlard|bandeau|voile/, [['La couleur qui te va', 'Doux et pratique, il se noue de mille façons et donne du style en quelques secondes.'], ['Change de style en une minute', 'Sur la tête, au cou ou au sac, à toi de choisir.'], ['Ta couleur du jour', 'Léger et facile à nouer, il réveille une tenue unie.']]],
+  [/montre/, [['L\'élégance à l\'heure', 'Une montre sobre et stylée qui complète ta tenue au quotidien.'], ['Toujours à l\'heure, avec allure', 'Facile à lire et agréable à porter au quotidien.']]],
+  [/sac|trousse|pochette/, [['Tout ton monde, avec style', 'Pratique et joli, il garde tes affaires à portée de main sans alourdir ta tenue.'], ['Il te suit partout', 'La bonne taille pour l\'essentiel, avec une belle allure.']]],
+  [/pain|chocolat|gateau|biscuit/, [['La pause qui fait du bien', 'Gourmand à souhait, parfait pour tenir jusqu\'à la fin de la journée. Précommande avant qu\'il n\'y en ait plus.'], ['Ton petit moment à toi', 'À savourer pendant la pause ou à partager, si tu y arrives.'], ['Difficile de n\'en prendre qu\'un', 'Moelleux et gourmand, il disparaît vite. Réserve le tien.']]]
 ];
 
 function pitch(name, units) {
   const found = PITCHES.find(([pattern]) => pattern.test(plain(name)));
-  const [hook, text] = found?.[1] ?? ['Ton prochain coup de coeur', `${name} : un choix malin et joli, à petit prix. Essaie-le et fais-toi plaisir.`];
+  const choices = found?.[1] ?? [
+    ['Ton prochain coup de coeur', `${name} : un choix malin et joli, à petit prix. Essaie-le et fais-toi plaisir.`],
+    ['À découvrir', `${name} : pratique, agréable et à prix doux. Il n'attend que toi.`],
+    ['Fais-toi plaisir', `${name} : le petit plus qui change la journée.`]
+  ];
+  const [hook, text] = choices[Math.floor(Math.random() * choices.length)];
   return { hook, description: units && units <= 6 ? `${text} Seulement ${units} pièces disponibles.` : text };
 }
 
@@ -290,7 +295,7 @@ $('extraForm').addEventListener('submit', async (event) => {
 });
 $('planResult').addEventListener('change', updatePlanSum);
 $('peopleSearch').addEventListener('input', renderPeople);
-$('pitchBtn').addEventListener('click', fillPitch);
+$('pitchBtn').addEventListener('click', describeProduct);
 $('planResult').addEventListener('click', async (event) => {
   if (event.target.closest('#acceptPlan')) await acceptPlan();
 });

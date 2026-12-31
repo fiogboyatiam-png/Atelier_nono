@@ -99,7 +99,7 @@ function productCard(p, list) {
     ${colors.length ? `<fieldset class="colors"><legend class="sr-only">Couleur</legend>${colors.map((c, i) => `<label><input type="radio" name="${list}-${p.id}" value="${esc(c)}" ${i ? '' : 'checked'}><span>${esc(c)}</span></label>`).join('')}</fieldset>` : ''}
     ${p.stock !== null && p.stock > 0 ? `<p class="text-xs">Il en reste ${p.stock}</p>` : ''}
     <div class="card-actions">
-      ${p.stock === 0 ? '<p class="soldout">Épuisé</p>' : `<button type="button" class="btn" data-add="${p.id}">Ajouter</button>`}
+      ${p.stock === 0 ? alertButton(p) : `<button type="button" class="btn" data-add="${p.id}">Ajouter</button>`}
       ${p.description ? `<button type="button" class="btn-light" data-details="${p.id}">Détails</button>` : ''}
       <button type="button" class="btn-light" data-share="${p.id}" aria-label="Partager"><i data-lucide="share-2"></i></button>
     </div>
@@ -163,6 +163,7 @@ function renderLoyalty() {
 
 async function loadBonuses() {
   bonuses = user ? check(await db.from('bonuses').select('*')) : [];
+  await loadExtras();
 }
 
 async function loadReviews() {
@@ -296,7 +297,7 @@ function applyMode() {
   $('slotFields').classList.toggle('hidden', mode === 'livraison');
   $('address').classList.toggle('hidden', !written);
   $('address').placeholder = mode === 'autre' ? 'Où veux-tu recevoir ta commande ?' : 'Repère pour te trouver';
-  $('phoneField').classList.toggle('hidden', mode === 'salle');
+  
   $('modeInfo').classList.toggle('hidden', mode !== 'retrait');
   $('modeInfo').textContent = settings.pickup_place
     ? `Retrait : ${settings.pickup_place} ${settings.pickup_time ?? ''}`
@@ -527,6 +528,7 @@ function renderNotifications() {
   for (const b of bonuses.filter((x) => x.user_id === user.id && x.remaining > 0)) {
     notices.push({ id: `bonus-${b.id}`, go: '', tone: 'good', title: 'Tu as un bonus', body: `${b.remaining} F offerts sur ta prochaine commande.` });
   }
+  notices.push(...backInStock());
   showNotices();
 }
 
@@ -581,6 +583,10 @@ async function loadSettings() {
   $('momoInput').value = settings.momo ?? '';
   $('floozInput').value = settings.flooz ?? '';
   $('doneMomo').innerHTML = momoBlock();
+  $('closedMessage').value = settings.closed_message ?? '';
+  $('referralBonus').value = settings.referral_bonus ?? '';
+  $('closedNote').textContent = settings.closed_message ?? '';
+  $('closedNote').classList.toggle('hidden', settings.is_open || !settings.closed_message);
   renderModes();
 }
 
@@ -629,6 +635,7 @@ function orderCard(o) {
     : button(`data-order="${o.id}" data-state="nouvelle"`, 'Remettre à livrer'))
     + (pending && rest > 0 ? button(`data-full="${o.id}"`, 'Argent reçu') : '')
     + (o.amount_paid ? button(`data-unpay="${o.id}"`, 'Effacer le paiement') : '')
+    + button(`data-receipt="${o.id}"`, 'Reçu')
     + button(`data-erase="${o.id}"`, 'Supprimer');
   return `<article class="card ticket ticket-${o.status}" data-card="orders-${o.id}">
     <header>
@@ -639,22 +646,28 @@ function orderCard(o) {
       </div>
       <span class="pill pill-${o.status}">${STATUS_LABELS[o.status]}</span>
     </header>
-    <p class="where"><strong>${esc(place)}</strong><span>${esc(o.recess_slot)}</span>${o.phone ? `<a href="tel:${esc(o.phone)}">${esc(o.phone)}</a>` : ''}</p>
+    <p class="where"><strong>${esc(place)}</strong><span>${esc(o.recess_slot)}</span>${o.phone ? `<span>${esc(o.phone)}</span>` : ''}</p>
     <ul class="lines">${o.items.map((i) => `<li>${thumbOf(i)}<span>${i.qty} x ${esc(i.name)}${esc(colorOf(i))}</span><strong>${i.qty * i.price} F</strong></li>`).join('')}</ul>
     <p class="total"><span>Total</span><strong>${o.total} F</strong></p>
     ${delivered || o.amount_paid ? `<p class="pill ${rest > 0 ? 'pill-due' : 'pill-livrée'}">${rest > 0 ? `Reste ${rest} F` : 'Payée'}${methods ? ` - ${methods}` : ''}</p>` : ''}
     ${claim}
     ${o.note && pending ? `<p class="bubble">${esc(o.note)}</p>` : ''}
+    ${pending && rest > 0 && o.pay_choice && !o.claim_method ? `<p class="pill pill-nouvelle">Paiera ${PAY_CHOICES[o.pay_choice]}</p>` : ''}
+    ${promiseText(o)}
+    ${contactLinks(o.phone, `Bonjour ${o.customer_name}, c'est L'Atelier de Norel, au sujet de ta commande de ${o.total} F.`)}
     ${main ? `<div class="actions">${main}</div>` : ''}
     <details class="more"><summary>Autres actions</summary><div class="actions small">${other}</div></details>
   </article>`;
 }
 
+let prepBy = 'slot';
+
 function renderPrep() {
   const pending = orders.filter((o) => o.status === 'nouvelle');
-  const slots = [...new Set(pending.map((o) => o.recess_slot))].sort();
+  const groupOf = (o) => (prepBy === 'place' ? o.room : o.recess_slot);
+  const slots = [...new Set(pending.map(groupOf))].sort();
   $('prepList').innerHTML = slots.map((slot) => {
-    const list = pending.filter((o) => o.recess_slot === slot);
+    const list = pending.filter((o) => groupOf(o) === slot);
     const totals = new Map();
     for (const item of list.flatMap((o) => o.items).filter((i) => i.pid)) {
       const label = `${item.name}${colorOf(item)}`;
@@ -665,8 +678,8 @@ function renderPrep() {
       ${photo ? `<img src="${esc(photo)}" alt="">` : `<span class="no-photo">${esc(name.charAt(0))}</span>`}
       <strong>${qty}</strong><figcaption>${esc(name)}</figcaption></figure>`).join('');
     const drops = list.map((o) => `<li class="drop">
-      <div class="min-w-0 flex-1"><p class="font-semibold">${esc(o.customer_name)}</p><p class="text-sm">${esc(o.room)}</p>
-        <p>${payState(o)}</p>
+      <div class="min-w-0 flex-1"><p class="font-semibold">${esc(o.customer_name)}</p><p class="text-sm">${esc(prepBy === 'place' ? o.recess_slot : o.room)}</p>
+        <p>${payState(o)}</p>${contactLinks(o.phone, `Bonjour ${o.customer_name}, j'arrive avec ta commande.`)}
         <p class="chips">${o.items.filter((i) => i.pid).map((i) => `<span>${i.qty} ${esc(i.name)}${esc(colorOf(i))}</span>`).join('')}</p></div>
       <button type="button" class="btn" data-order="${o.id}" data-state="livrée">Livrée</button></li>`).join('');
     return `<article class="card space-y-3">
@@ -675,6 +688,8 @@ function renderPrep() {
       <ul class="drops">${drops}</ul>
     </article>`;
   }).join('') || '<p class="card">Rien à préparer.</p>';
+  $('prepList').insertAdjacentHTML('afterbegin', `<div class="filters">
+    ${[['slot', 'Par horaire'], ['place', 'Liste de livraison par lieu']].map(([key, label]) => `<button type="button" data-prep="${key}" aria-pressed="${key === prepBy}">${label}</button>`).join('')}</div>`);
   const unpaid = orders.filter((o) => owed(o) > 0);
   if (unpaid.length) {
     $('prepList').insertAdjacentHTML('beforeend', `<article class="card space-y-2"><h3 class="font-display text-xl">Livrées, pas encore payées</h3>
@@ -754,6 +769,7 @@ function renderAdmin() {
         <p class="font-semibold">${esc(p.name)} - ${p.price} F</p>
         <span class="pill ${p.available && p.stock !== 0 ? 'pill-livrée' : 'pill-due'}">${!p.available ? 'Masqué' : p.stock === 0 ? 'Épuisé' : p.stock === null ? 'En vente' : `Stock ${p.stock}`}</span>
       </div>
+      ${waitingText(p)}
       <button class="btn w-full" data-edit="${p.id}">Modifier</button>
       <details class="more"><summary>Autres actions</summary><div class="actions small">
         <button class="btn-light" data-toggle="${p.id}">${p.available ? 'Masquer' : 'Afficher'}</button>
@@ -795,9 +811,12 @@ async function refreshSession() {
   user = (await db.auth.getSession()).data.session?.user ?? null;
   isAdmin = user ? check(await db.rpc('is_admin')) === true : false;
   $('adminBtn').classList.toggle('hidden', !isAdmin);
+  showWho(isAdmin ? 'Norel' : '');
   if (!user || isAdmin) return;
   const saved = check(await db.from('profiles').select('*').eq('id', user.id).maybeSingle());
   const profile = saved ?? user.user_metadata;
+  showWho(profile.first_name);
+  await applyReferral();
   $('firstName').value = profile.first_name || '';
   $('clientPhone').value = profile.phone || '';
   setRoom(profile.room);
@@ -850,6 +869,7 @@ function watch() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'products' }, async () => {
       await loadProducts();
       renderCart();
+      renderNotifications();
     })
     .subscribe();
 }
@@ -948,7 +968,8 @@ $('orderForm').addEventListener('submit', async (event) => {
   const phone = $('clientPhone').value.trim();
   $('orderBtn').disabled = true;
   try {
-    const order = check(await db.rpc('place_order', {
+    const payChoice = $('payChoice').value;
+    const args = {
       p_name: name,
       p_room: room,
       p_slot: slot,
@@ -959,13 +980,18 @@ $('orderForm').addEventListener('submit', async (event) => {
         const [id, color, photo] = key.split('|');
         return { id, color, photo, qty };
       })
-    }));
+    };
+    let placed = await db.rpc('place_order_with', { p_pay: payChoice, ...args });
+    // Tant que complements.sql n'est pas exécuté, la commande passe quand même
+    if (placed.error?.code === 'PGRST202') placed = await db.rpc('place_order', args);
+    const order = check(placed);
     const text = [
       `*Nouvelle commande* - L'Atelier de Norel`,
       '',
       `*Client :* ${name}`,
       `*Réception :* ${order.place}`,
       `*Horaire :* ${order.slot}`,
+      `*Paiement :* ${PAY_CHOICES[payChoice]}`,
       '',
       ...order.items.map((i) => `- ${i.qty} x ${i.name}${colorOf(i)} : ${i.qty * i.price} F`),
       '',
@@ -975,7 +1001,8 @@ $('orderForm').addEventListener('submit', async (event) => {
     cart.clear();
     renderCart();
     $('cartDialog').close();
-    $('donePay').classList.toggle('hidden', !user);
+    $('donePay').classList.toggle('hidden', !user || payChoice === 'livraison');
+    $('doneMomo').classList.toggle('hidden', payChoice === 'livraison');
     $('doneThanks').textContent = `Merci ${name}, ta commande est bien notée. À très vite !`;
     $('doneDialog').showModal();
     celebrate();
@@ -986,7 +1013,8 @@ $('orderForm').addEventListener('submit', async (event) => {
       check(await db.from('profiles').upsert({
         id: user.id,
         first_name: name,
-        ...(mode === 'salle' ? { room } : { phone }),
+        ...(mode === 'salle' ? { room } : {}),
+        ...(phone ? { phone } : {}),
         ...($('address').value.trim() && mode !== 'salle' && mode !== 'retrait' ? { address: $('address').value.trim() } : {})
       }));
     }
@@ -1353,12 +1381,8 @@ $('reviewForm').addEventListener('submit', async (event) => {
 window.addEventListener('beforeinstallprompt', (event) => {
   event.preventDefault();
   installEvent = event;
-  $('installBtn').classList.remove('hidden');
 });
-$('installBtn').addEventListener('click', async () => {
-  await installEvent.prompt();
-  $('installBtn').classList.add('hidden');
-});
+$('installBtn').addEventListener('click', () => openInstall());
 navigator.serviceWorker?.register('sw.js');
 
 $('textForm').addEventListener('submit', async (event) => {

@@ -16,13 +16,18 @@ function paymentPart(o) {
   const rest = o.total - o.amount_paid;
   if (o.status === 'annulée') return '';
   if (rest <= 0) return '<p class="balance balance-ok">Commande payée<strong>0 F à payer</strong></p>';
+  const onDelivery = o.status === 'nouvelle' && o.pay_choice === 'livraison' && !o.claim_method;
+  const canChooseDelivery = o.status === 'nouvelle' && !onDelivery && !(o.claim_method && o.claim_sent !== false);
   const pay = (method, label) => `<button type="button" class="btn-light" data-claim="${o.id}" data-method="${method}">${label}</button>`;
   return `<p class="balance ${o.status === 'livrée' ? 'balance-due' : ''}">Reste à payer<strong>${rest} F</strong></p>
     ${o.claim_method ? `<p class="claim">${claimText(o)}</p>` : ''}
+    ${onDelivery ? '<p class="claim">Tu paieras à la livraison.</p>' : ''}
     ${!o.claim_method && o.claim_refused_at ? '<p class="claim refused">Norel n\'a pas reçu ton paiement. Vérifie le numéro et le montant, puis signale de nouveau ou écris-lui.</p>' : ''}
     <div class="actions">${o.claim_method && o.claim_sent === false
     ? pay(o.claim_method, "J'ai envoyé maintenant")
-    : o.claim_method ? '' : pay('tmoney', 'Payer par TMoney') + pay('flooz', 'Payer par Flooz')}</div>`;
+    : o.claim_method ? '' : pay('tmoney', 'Payer par TMoney') + pay('flooz', 'Payer par Flooz')}
+    ${canChooseDelivery ? `<button type="button" class="btn-light" data-cod="${o.id}">Payer à la livraison</button>` : ''}</div>
+    ${promisePart(o)}`;
 }
 
 function renderHistory() {
@@ -42,6 +47,7 @@ function renderHistory() {
       ${tracking(o)}
       <ul class="text-sm">${o.items.map((i) => `<li class="flex justify-between"><span>${i.qty} x ${esc(i.name)}${esc(colorOf(i))}</span><span>${i.qty * i.price} F</span></li>`).join('')}</ul>
       ${paymentPart(o)}
+      <button type="button" class="btn-light w-full" data-receipt="${o.id}">Mon reçu</button>
       ${o.status === 'nouvelle' ? `<div class="actions"><button type="button" class="btn" data-nudge="${o.id}">Relancer</button>
       <button type="button" class="btn-light" data-cancel="${o.id}">Annuler</button></div>` : ''}
     </div>
@@ -164,6 +170,11 @@ async function openNotice(notice) {
     renderHistory();
     $('ordersDialog').showModal();
     flash(`[data-card="mine-${target}"]`);
+  } else if (go === 'product') {
+    const product = products.find((p) => String(p.id) === target);
+    showTab(product.category);
+    flash(`#list-catalog [data-id="${target}"]`);
+    await db.from('stock_alerts').delete().eq('product_id', target);
   } else if (go === 'chat') {
     $('chat').classList.remove('hidden');
     $('chatLog').scrollTop = $('chatLog').scrollHeight;

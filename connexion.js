@@ -113,7 +113,9 @@ $('recoveryForm').addEventListener('submit', async (event) => {
   location.href = 'index.html';
 });
 
-if (location.search === '?creer') setMode(true);
+const sponsor = new URLSearchParams(location.search).get('parrain');
+if (/^[0-9a-f]{8}$/.test(sponsor ?? '')) localStorage.setItem('parrain', sponsor);
+if (location.search === '?creer' || sponsor) setMode(true);
 showSession();
 
 document.addEventListener('change', (event) => {

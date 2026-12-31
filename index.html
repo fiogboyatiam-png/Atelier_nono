@@ -2,7 +2,10 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Norel">
   <title>L'Atelier de Norel</title>
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;1,500&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
   
@@ -31,7 +34,8 @@
     <button id="favBtn" type="button" class="btn-light" data-tab="favoris" aria-label="Mes favoris"><i data-lucide="heart"></i></button>
     <button id="reviewsBtn" type="button" class="btn-light" aria-label="Avis des clients"><i data-lucide="star"></i></button>
     <button id="themeBtn" type="button" class="btn-light" aria-label="Mode clair ou sombre"><i data-lucide="moon"></i></button>
-    <a id="accountBtn" href="connexion.html" class="btn-light" aria-label="Mon compte"><i data-lucide="user"></i></a>
+    <a id="accountBtn" href="connexion.html" class="btn-light account" aria-label="Mon compte"><i data-lucide="user"></i><span id="whoName"></span></a>
+    <button id="logoutTop" type="button" class="btn-light hidden"><i data-lucide="log-out"></i> Quitter</button>
   </div>
 </header>
 
@@ -50,7 +54,8 @@
       <div id="showcaseList"></div>
     </section>
 
-    <button id="installBtn" type="button" class="btn-light hidden mx-auto block">Installer l'application</button>
+    <p id="closedNote" class="hidden card text-center font-semibold"></p>
+    <button id="installBtn" type="button" class="btn-light mx-auto block">Installer l'application</button>
     <p id="loyalty" class="hidden card text-center font-semibold"></p>
     <ol class="steps">
       <li><strong>1</strong>Choisis tes articles</li>
@@ -198,13 +203,14 @@
 
     <section id="view-products" class="hidden space-y-3">
       <button id="addProduct" type="button" class="btn big w-full">+ Ajouter un article</button>
+      <button id="packBtn" type="button" class="btn-light w-full">+ Créer un pack (plusieurs articles à prix réduit)</button>
       <form id="productForm" class="card hidden space-y-2">
       <h4 id="formTitle" class="font-semibold">Nouveau produit</h4>
       <input type="hidden" id="pId">
       <label class="block">Catégorie
         <select id="pCategory" class="field" aria-label="Catégorie"></select>
       </label>
-      <button id="pitchBtn" type="button" class="btn-light w-full">Proposer une description qui donne envie</button>
+      <button id="pitchBtn" type="button" class="btn-light w-full">Écrire la description d'après la photo</button>
       <label class="block">Phrase accrocheuse (courte)
         <input id="pHook" class="field" maxlength="80" placeholder="Ex : La petite touche qui change tout">
       </label>
@@ -214,13 +220,16 @@
       <label class="block">Prix de vente en F
         <input id="pPrice" type="number" min="0" step="1" class="field" placeholder="Prix (F)" required>
       </label>
+      <label class="block">Quantité disponible (le stock ; vide = illimité)
+        <input id="pStock" type="number" min="0" step="1" class="field" placeholder="Stock du jour (vide = illimité)" aria-label="Stock du jour">
+      </label>
       <label class="block">Ajouter des photos (plusieurs possibles)
         <input id="pPhoto" type="file" accept="image/*" multiple class="field">
       </label>
       <div id="photoList" class="flex flex-wrap gap-2"></div>
       <label class="flex gap-2"><input id="pChoose" type="checkbox" checked> Le client choisit une photo précise (chaque photo est un modèle)</label>
       <details id="moreFields" class="more">
-        <summary>Options : prix d'achat, promotion, couleurs, stock</summary>
+        <summary>Options : prix d'achat, promotion, couleurs</summary>
         <div class="space-y-2 pt-2">
       <label class="block">Prix d'achat unitaire (visible par toi seule)
         <input id="pCost" type="number" min="0" step="1" class="field" aria-label="Prix d'achat">
@@ -233,9 +242,6 @@
       </label>
       <label class="block">Couleurs, séparées par des virgules
         <input id="pColors" class="field" placeholder="Couleurs disponibles, séparées par des virgules" aria-label="Couleurs">
-      </label>
-      <label class="block">Quantité disponible (vide = illimitée)
-        <input id="pStock" type="number" min="0" step="1" class="field" placeholder="Stock du jour (vide = illimité)" aria-label="Stock du jour">
       </label>
       <label class="block">Description
         <textarea id="pDescription" class="field" placeholder="Description"></textarea>
@@ -308,7 +314,7 @@
       <div id="supplierList" class="grid gap-3 sm:grid-cols-2"></div>
     </section>
 
-    <section id="view-sales" class="hidden"><ol id="salesList" class="card space-y-2"></ol></section>
+    <section id="view-sales" class="hidden space-y-3"><div class="card space-y-2"><label class="block font-semibold">Bilan du mois<input id="month" type="month" class="field"></label><ul id="monthSummary" class="lines"></ul></div><ol id="salesList" class="card space-y-2"></ol></section>
     <section id="view-reviews" class="hidden"><div id="adminReviews" class="grid gap-3 sm:grid-cols-2"></div></section>
 
     <section id="view-shopfront" class="hidden space-y-3">
@@ -369,6 +375,18 @@
           <textarea id="zonesInput" class="field" rows="4" placeholder="Nom du quartier ; 300 ; 17h30 - 18h30"></textarea>
         </label>
         <button class="btn">Enregistrer</button>
+      </form>
+      <form id="extrasForm" class="card space-y-2">
+        <h3 class="font-semibold">Fermeture et parrainage</h3>
+        <label class="block">Message quand les commandes sont fermées<input id="closedMessage" class="field" maxlength="150" placeholder="Ex : De retour lundi"></label>
+        <label class="block">Bonus de parrainage en F (vide = pas de parrainage)<input id="referralBonus" type="number" min="0" step="1" class="field"></label>
+        <button class="btn">Enregistrer</button>
+      </form>
+      <form id="ntfyForm" class="card space-y-2">
+        <h3 class="font-semibold">Alerte sur mon téléphone, même site fermé</h3>
+        <p class="text-sm">Installe l'appli gratuite ntfy, touche « + » et colle le même code. Garde ce code pour toi.</p>
+        <label class="block">Mon code secret<input id="ntfyTopic" class="field" minlength="12" maxlength="64" pattern="[A-Za-z0-9_\-]+" autocomplete="off"></label>
+        <div class="actions"><button id="ntfyNew" type="button" class="btn-light">Créer un code</button><button class="btn">Enregistrer</button></div>
       </form>
       <form id="limitForm" class="card space-y-2">
         <label for="debtLimit" class="block">Dette maximale avant blocage en F (vide = aucune limite)</label>
@@ -446,10 +464,16 @@
       </label>
       <input id="otherSlot" class="field hidden" maxlength="60" placeholder="Ex : demain à 10h" aria-label="Autre horaire">
     </div>
-    <label id="phoneField" class="hidden block">Numéro de téléphone
+    <label id="phoneField" class="block">Numéro de téléphone (pour te joindre)
       <input id="clientPhone" type="tel" class="field" maxlength="20">
     </label>
-    <p class="text-xs">Paie à la livraison, ou avant par TMoney ou Flooz.</p>
+    <label class="block">Paiement
+      <select id="payChoice" class="field">
+        <option value="livraison">Je paie à la livraison</option>
+        <option value="tmoney">Je paie par TMoney</option>
+        <option value="flooz">Je paie par Flooz</option>
+      </select>
+    </label>
     <button id="orderBtn" class="btn w-full">Valider la commande</button>
   </form>
 </dialog>
@@ -529,6 +553,7 @@
     <label class="block">Confirme le nouveau mot de passe<input id="accountConfirm" type="password" class="field" autocomplete="new-password"></label>
     <label class="flex gap-2"><input type="checkbox" data-reveal> Voir les mots de passe</label>
     <button class="btn big w-full">Enregistrer</button>
+    <button id="inviteBtn" type="button" class="btn-light w-full hidden">Inviter un ami</button>
     <button id="logoutBtn" type="button" class="btn-light w-full">Se déconnecter</button>
   </form>
 </dialog>
@@ -578,7 +603,8 @@
     <label class="block">Mon budget en F (facultatif)<input id="rBudget" type="number" min="0" step="1" class="field"></label>
     <label class="block">Prénom<input id="rName" class="field" maxlength="60" required></label>
     <label class="block">Numéro de téléphone<input id="rPhone" type="tel" class="field" minlength="8" maxlength="20" required></label>
-    <button class="btn w-full">Envoyer</button>
+    <button class="btn w-full" value="wa">Envoyer et m'écrire sur WhatsApp</button>
+    <button class="btn-light w-full">Envoyer seulement</button>
   </form>
 </dialog>
 
@@ -595,6 +621,28 @@
   <button id="guestBtn" type="button" class="btn-light w-full">Continuer sans compte</button>
 </dialog>
 
+<dialog id="packDialog" class="sheet">
+  <form id="packForm" class="space-y-3">
+    <div class="flex items-center justify-between">
+      <h2 class="font-display text-2xl">Créer un pack</h2>
+      <button type="button" data-close aria-label="Fermer"><i data-lucide="x"></i></button>
+    </div>
+    <label class="block">Nom du pack<input id="packName" class="field" maxlength="60" required></label>
+    <div id="packItems" class="pick-list"></div>
+    <p id="packTotal" class="font-semibold"></p>
+    <label class="block">Prix du pack en F<input id="packPrice" type="number" min="1" step="1" class="field" required></label>
+    <button class="btn big w-full">Mettre en vente</button>
+  </form>
+</dialog>
+
+<dialog id="installDialog" class="sheet space-y-3">
+  <div class="flex items-center justify-between">
+    <h2 class="font-display text-2xl">Installer sur mon téléphone</h2>
+    <button type="button" data-close aria-label="Fermer"><i data-lucide="x"></i></button>
+  </div>
+  <ol id="installSteps" class="install-steps"></ol>
+</dialog>
+
 <dialog id="viewer" class="sheet space-y-3">
   <button type="button" data-close aria-label="Fermer"><i data-lucide="x"></i></button>
   <img id="viewerImg" alt="" class="viewer-img">
@@ -608,6 +656,7 @@
 <script src="achats.js"></script>
 <script src="plus.js"></script>
 <script src="compte.js"></script>
+<script src="options.js"></script>
 <script src="gestion.js"></script>
 <script src="qrcode.js"></script>
 <script src="extras.js"></script>
