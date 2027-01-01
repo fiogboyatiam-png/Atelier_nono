@@ -296,6 +296,7 @@ function applyMode() {
   $('zoneFields').classList.toggle('hidden', mode !== 'livraison');
   $('slotFields').classList.toggle('hidden', mode === 'livraison');
   $('address').classList.toggle('hidden', !written);
+  $('gpsBtn').classList.toggle('hidden', !written);
   $('address').placeholder = mode === 'autre' ? 'Où veux-tu recevoir ta commande ?' : 'Repère pour te trouver';
   
   $('modeInfo').classList.toggle('hidden', mode !== 'retrait');
@@ -307,7 +308,7 @@ function applyMode() {
   $('otherSlot').required = mode !== 'livraison' && $('slot').value === 'other';
   $('otherSlot').classList.toggle('hidden', $('slot').value !== 'other');
   $('otherRoom').required = mode === 'salle' && $('room').value === 'other';
-  $('address').required = written;
+  $('address').required = written && !position;
   $('clientPhone').required = mode !== 'salle';
   renderCart();
 }
@@ -618,7 +619,7 @@ function orderCard(o) {
   const rest = o.total - o.amount_paid;
   const pending = o.status === 'nouvelle';
   const delivered = o.status === 'livrée';
-  const place = /^(Retrait|Autre lieu|Livraison) :/.test(o.room) ? o.room : `Salle : ${o.room}`;
+  const place = /^(Retrait|Autre lieu|Livraison) :/.test(o.room) ? placeText(o.room) : `Salle : ${o.room}`;
   const button = (attribute, label, style = 'btn-light') => `<button type="button" class="${style}" ${attribute}>${label}</button>`;
   const main = pending
     ? button(`data-order="${o.id}" data-state="livrée"`, 'Marquer livrée', 'btn big')
@@ -654,6 +655,9 @@ function orderCard(o) {
     ${o.note && pending ? `<p class="bubble">${esc(o.note)}</p>` : ''}
     ${pending && rest > 0 && o.pay_choice && !o.claim_method ? `<p class="pill pill-nouvelle">Paiera ${PAY_CHOICES[o.pay_choice]}</p>` : ''}
     ${promiseText(o)}
+    ${mapLink(o.room)}
+    ${courierLink(o)}
+    ${pending && o.phone ? `<button type="button" class="btn-light w-full" data-mypos="${o.id}">Envoyer ma position au client</button>` : ''}
     ${contactLinks(o.phone, `Bonjour ${o.customer_name}, c'est L'Atelier de Norel, au sujet de ta commande de ${o.total} F.`)}
     ${main ? `<div class="actions">${main}</div>` : ''}
     <details class="more"><summary>Autres actions</summary><div class="actions small">${other}</div></details>
@@ -664,7 +668,7 @@ let prepBy = 'slot';
 
 function renderPrep() {
   const pending = orders.filter((o) => o.status === 'nouvelle');
-  const groupOf = (o) => (prepBy === 'place' ? o.room : o.recess_slot);
+  const groupOf = (o) => (prepBy === 'place' ? placeText(o.room) : o.recess_slot);
   const slots = [...new Set(pending.map(groupOf))].sort();
   $('prepList').innerHTML = slots.map((slot) => {
     const list = pending.filter((o) => groupOf(o) === slot);
@@ -678,8 +682,8 @@ function renderPrep() {
       ${photo ? `<img src="${esc(photo)}" alt="">` : `<span class="no-photo">${esc(name.charAt(0))}</span>`}
       <strong>${qty}</strong><figcaption>${esc(name)}</figcaption></figure>`).join('');
     const drops = list.map((o) => `<li class="drop">
-      <div class="min-w-0 flex-1"><p class="font-semibold">${esc(o.customer_name)}</p><p class="text-sm">${esc(prepBy === 'place' ? o.recess_slot : o.room)}</p>
-        <p>${payState(o)}</p>${contactLinks(o.phone, `Bonjour ${o.customer_name}, j'arrive avec ta commande.`)}
+      <div class="min-w-0 flex-1"><p class="font-semibold">${esc(o.customer_name)}</p><p class="text-sm">${esc(prepBy === 'place' ? o.recess_slot : placeText(o.room))}</p>
+        <p>${payState(o)}</p>${mapLink(o.room)}${courierLink(o)}${contactLinks(o.phone, `Bonjour ${o.customer_name}, j'arrive avec ta commande.`)}
         <p class="chips">${o.items.filter((i) => i.pid).map((i) => `<span>${i.qty} ${esc(i.name)}${esc(colorOf(i))}</span>`).join('')}</p></div>
       <button type="button" class="btn" data-order="${o.id}" data-state="livrée">Livrée</button></li>`).join('');
     return `<article class="card space-y-3">
@@ -975,7 +979,7 @@ $('orderForm').addEventListener('submit', async (event) => {
       p_slot: slot,
       p_mode: mode,
       p_phone: phone || null,
-      p_address: $('address').value.trim() || null,
+      p_address: [$('address').value.trim(), mode === 'autre' || mode === 'livraison' ? position : ''].filter(Boolean).join(' ') || null,
       p_items: [...cart].map(([key, qty]) => {
         const [id, color, photo] = key.split('|');
         return { id, color, photo, qty };
@@ -989,7 +993,8 @@ $('orderForm').addEventListener('submit', async (event) => {
       `*Nouvelle commande* - L'Atelier de Norel`,
       '',
       `*Client :* ${name}`,
-      `*Réception :* ${order.place}`,
+      `*Réception :* ${placeText(order.place)}`,
+      ...(mapUrl(order.place) ? [`*Position :* ${mapUrl(order.place)}`] : []),
       `*Horaire :* ${order.slot}`,
       `*Paiement :* ${PAY_CHOICES[payChoice]}`,
       '',
@@ -999,6 +1004,7 @@ $('orderForm').addEventListener('submit', async (event) => {
     ].join('\n');
     $('waLink').href = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
     cart.clear();
+    setPosition('');
     renderCart();
     $('cartDialog').close();
     $('donePay').classList.toggle('hidden', !user || payChoice === 'livraison');

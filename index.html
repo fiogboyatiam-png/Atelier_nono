@@ -423,6 +423,7 @@
     <textarea id="chatInput" class="field" rows="2" maxlength="300" placeholder="Pose ta question" aria-label="Message" required></textarea>
     <button class="btn">Envoyer</button>
   </form>
+  <button type="button" class="btn-light" data-mypos="norel">Envoyer ma position sur WhatsApp</button>
   <a id="chatWa" class="btn-light block text-center" target="_blank" rel="noopener">Écrire sur WhatsApp</a>
 </section>
 
@@ -452,7 +453,8 @@
       
     </div>
     <p id="modeInfo" class="hidden text-sm"></p>
-    <input id="address" class="field hidden" maxlength="100" aria-label="Lieu ou repère">
+    <input id="address" class="field hidden" maxlength="75" aria-label="Lieu ou repère">
+    <button id="gpsBtn" type="button" class="btn-light hidden w-full">Envoyer ma position</button>
     <div id="slotFields" class="space-y-3">
       <label class="block">Horaire
         <select id="slot" class="field">
@@ -641,6 +643,15 @@
     <button type="button" data-close aria-label="Fermer"><i data-lucide="x"></i></button>
   </div>
   <ol id="installSteps" class="install-steps"></ol>
+</dialog>
+
+<dialog id="shareDialog" class="sheet space-y-3">
+  <div class="flex items-center justify-between">
+    <h2 class="font-display text-2xl">Ma position</h2>
+    <button type="button" data-close aria-label="Fermer"><i data-lucide="x"></i></button>
+  </div>
+  <p id="shareStatus"></p>
+  <a id="shareLink" class="btn big hidden block text-center" target="_blank" rel="noopener">Envoyer sur WhatsApp</a>
 </dialog>
 
 <dialog id="viewer" class="sheet space-y-3">

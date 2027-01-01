@@ -20,10 +20,15 @@ async function loadExtras() {
 }
 
 // Contact : un numéro togolais à 8 chiffres reçoit l'indicatif 228
-function contactLinks(phone, text = '') {
-  let digits = String(phone ?? '').replace(/\D/g, '');
+const waNumber = (phone) => {
+  const digits = String(phone ?? '').replace(/\D/g, '');
   if (digits.length < 8) return '';
-  if (digits.length === 8) digits = `228${digits}`;
+  return digits.length === 8 ? `228${digits}` : digits;
+};
+
+function contactLinks(phone, text = '') {
+  const digits = waNumber(phone);
+  if (!digits) return '';
   return `<div class="contact">
     <a class="btn-light" href="tel:+${digits}">Appeler</a>
     <a class="btn-light" target="_blank" rel="noopener" href="https://wa.me/${digits}?text=${encodeURIComponent(text)}">WhatsApp</a>
@@ -252,6 +257,85 @@ async function describeProduct() {
   }
 }
 
+// Position GPS : ajoutée à la fin du lieu, lue ensuite comme un lien vers la carte
+const GPS = /\s*GPS (-?\d+\.\d+),(-?\d+\.\d+)$/;
+let position = '';
+
+const placeText = (room) => room.replace(GPS, '').replace(/\s*[,:]$/, '');
+const mapUrl = (room) => {
+  const found = room.match(GPS);
+  return found ? `https://www.google.com/maps?q=${found[1]},${found[2]}` : '';
+};
+const mapLink = (room) => (mapUrl(room)
+  ? `<a class="btn-light block text-center" target="_blank" rel="noopener" href="${mapUrl(room)}">Voir sur la carte</a>`
+  : '');
+
+function setPosition(value) {
+  position = value;
+  $('gpsBtn').textContent = value ? 'Position ajoutée (toucher pour retirer)' : 'Envoyer ma position';
+  $('gpsBtn').setAttribute('aria-pressed', !!value);
+  applyMode();
+}
+
+const locate = () => new Promise((resolve, reject) => {
+  if (!navigator.geolocation) return reject(new Error('indisponible'));
+  navigator.geolocation.getCurrentPosition(
+    ({ coords }) => resolve(`${coords.latitude.toFixed(5)},${coords.longitude.toFixed(5)}`),
+    reject,
+    { enableHighAccuracy: true, timeout: 15000 }
+  );
+});
+
+async function togglePosition() {
+  if (position) return setPosition('');
+  $('gpsBtn').textContent = 'Recherche de ta position...';
+  try {
+    setPosition(`GPS ${await locate()}`);
+  } catch {
+    setPosition('');
+    notify('Position refusée ou introuvable. Active la localisation, ou écris un repère.', true);
+  }
+}
+
+// Envoi de sa propre position : le lien WhatsApp est touché à la main,
+// sinon l'iPhone bloque l'ouverture après la recherche GPS
+async function sharePosition(target) {
+  const order = isAdmin ? orders.find((o) => String(o.id) === target) : null;
+  const person = isAdmin && !order ? peopleList().find((p) => p.key === target) : null;
+  const number = isAdmin ? waNumber(order?.phone ?? person?.phone) : WHATSAPP_NUMBER;
+  $('shareStatus').textContent = 'Recherche de ta position...';
+  $('shareLink').classList.add('hidden');
+  $('shareDialog').showModal();
+  try {
+    const url = `https://www.google.com/maps?q=${await locate()}`;
+    const text = isAdmin
+      ? `Bonjour ${order?.customer_name ?? person?.name ?? ''}, voici où je suis : ${url}`
+      : `Bonjour, c'est ${$('firstName').value.trim() || 'un client'}. Voici ma position : ${url}`;
+    $('shareLink').href = `https://wa.me/${number}?text=${encodeURIComponent(text)}`;
+    $('shareLink').classList.remove('hidden');
+    $('shareStatus').textContent = 'Position trouvée.';
+  } catch {
+    $('shareStatus').textContent = 'Position refusée ou introuvable. Active la localisation puis recommence.';
+  }
+}
+
+// Fiche à transmettre au livreur : WhatsApp demande à qui l'envoyer
+function courierLink(o) {
+  if (o.status !== 'nouvelle' || /^(Retrait) :/.test(o.room)) return '';
+  const rest = o.total - o.amount_paid;
+  const text = [
+    `Livraison pour ${o.customer_name}`,
+    o.phone ? `Numéro : ${o.phone}` : '',
+    `Lieu : ${placeText(o.room)}`,
+    `Heure : ${o.recess_slot}`,
+    mapUrl(o.room) ? `Carte : ${mapUrl(o.room)}` : '',
+    rest > 0 ? `À encaisser : ${rest} F` : 'Déjà payé'
+  ].filter(Boolean).join('\n');
+  return `<a class="btn-light block text-center" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(text)}">Envoyer au livreur</a>`;
+}
+
+$('gpsBtn').addEventListener('click', togglePosition);
+
 // Installation sur le téléphone
 const standalone = () => window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone;
 
@@ -295,6 +379,7 @@ document.addEventListener('click', async (event) => {
     renderProducts();
     notify('D\'accord, une notification t\'attendra ici quand il revient.');
   }
+  if (data.mypos) await sharePosition(data.mypos);
   if (data.receipt) await receipt(data.receipt);
   if (data.cod) {
     check(await db.rpc('pay_on_delivery', { p_id: data.cod }));

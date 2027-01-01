@@ -42,6 +42,7 @@ function personCard(p, open) {
       <div class="actions small">
         ${phone ? `<a class="btn-light text-center" href="tel:${esc(p.phone)}">Appeler</a>
         <a class="btn-light text-center" target="_blank" rel="noopener" href="https://wa.me/${phone}?text=${encodeURIComponent(text)}">WhatsApp</a>` : ''}
+        ${phone ? `<button type="button" class="btn-light" data-mypos="${p.key}">Envoyer ma position</button>` : ''}
         ${p.due && p.userId ? `<button type="button" class="btn" data-debt-remind="${p.userId}">Envoyer un rappel</button>` : ''}
       </div>
       ${block('À encaisser', unpaid.map((o) => line(o, `<button type="button" class="btn" data-full="${o.id}">Encaisser</button>`)).join(''))}
