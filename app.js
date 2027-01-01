@@ -655,10 +655,7 @@ function orderCard(o) {
     ${o.note && pending ? `<p class="bubble">${esc(o.note)}</p>` : ''}
     ${pending && rest > 0 && o.pay_choice && !o.claim_method ? `<p class="pill pill-nouvelle">Paiera ${PAY_CHOICES[o.pay_choice]}</p>` : ''}
     ${promiseText(o)}
-    ${mapLink(o.room)}
-    ${courierLink(o)}
-    ${pending && o.phone ? `<button type="button" class="btn-light w-full" data-mypos="${o.id}">Envoyer ma position au client</button>` : ''}
-    ${contactLinks(o.phone, `Bonjour ${o.customer_name}, c'est L'Atelier de Norel, au sujet de ta commande de ${o.total} F.`)}
+    ${deliveryTools(o, `Bonjour ${o.customer_name}, c'est L'Atelier de Norel, au sujet de ta commande de ${o.total} F.`)}
     ${main ? `<div class="actions">${main}</div>` : ''}
     <details class="more"><summary>Autres actions</summary><div class="actions small">${other}</div></details>
   </article>`;
@@ -683,7 +680,7 @@ function renderPrep() {
       <strong>${qty}</strong><figcaption>${esc(name)}</figcaption></figure>`).join('');
     const drops = list.map((o) => `<li class="drop">
       <div class="min-w-0 flex-1"><p class="font-semibold">${esc(o.customer_name)}</p><p class="text-sm">${esc(prepBy === 'place' ? o.recess_slot : placeText(o.room))}</p>
-        <p>${payState(o)}</p>${mapLink(o.room)}${courierLink(o)}${contactLinks(o.phone, `Bonjour ${o.customer_name}, j'arrive avec ta commande.`)}
+        <p>${payState(o)}</p>${deliveryTools(o, `Bonjour ${o.customer_name}, j'arrive avec ta commande.`)}
         <p class="chips">${o.items.filter((i) => i.pid).map((i) => `<span>${i.qty} ${esc(i.name)}${esc(colorOf(i))}</span>`).join('')}</p></div>
       <button type="button" class="btn" data-order="${o.id}" data-state="livrée">Livrée</button></li>`).join('');
     return `<article class="card space-y-3">

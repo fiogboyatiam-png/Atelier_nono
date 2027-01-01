@@ -266,9 +266,6 @@ const mapUrl = (room) => {
   const found = room.match(GPS);
   return found ? `https://www.google.com/maps?q=${found[1]},${found[2]}` : '';
 };
-const mapLink = (room) => (mapUrl(room)
-  ? `<a class="btn-light block text-center" target="_blank" rel="noopener" href="${mapUrl(room)}">Voir sur la carte</a>`
-  : '');
 
 function setPosition(value) {
   position = value;
@@ -331,7 +328,27 @@ function courierLink(o) {
     mapUrl(o.room) ? `Carte : ${mapUrl(o.room)}` : '',
     rest > 0 ? `À encaisser : ${rest} F` : 'Déjà payé'
   ].filter(Boolean).join('\n');
-  return `<a class="btn-light block text-center" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(text)}">Envoyer au livreur</a>`;
+  return `<a class="btn-light" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(text)}">Envoyer au livreur</a>`;
+}
+
+// Tous les boutons d'une commande au même endroit : carte, livreur, appel
+function deliveryTools(o, hello) {
+  const number = waNumber(o.phone);
+  const toDeliver = o.status === 'nouvelle';
+  const link = (href, label) => `<a class="btn-light" target="_blank" rel="noopener" href="${href}">${label}</a>`;
+  const chat = (text) => `https://wa.me/${number}?text=${encodeURIComponent(text)}`;
+  const map = mapUrl(o.room);
+  const buttons = [
+    map ? link(map, 'Voir sur la carte') : '',
+    !map && number && toDeliver && !/^Retrait :/.test(o.room)
+      ? link(chat(`Bonjour ${o.customer_name}, peux-tu m'envoyer ta position ? Dans WhatsApp : trombone ou +, puis Localisation.`), 'Demander sa position')
+      : '',
+    number && toDeliver ? `<button type="button" class="btn-light" data-mypos="${o.id}">Envoyer ma position</button>` : '',
+    courierLink(o),
+    number ? `<a class="btn-light" href="tel:+${number}">Appeler</a>` : '',
+    number ? link(chat(hello), 'WhatsApp') : ''
+  ].join('');
+  return buttons && `<div class="quick">${buttons}</div>`;
 }
 
 $('gpsBtn').addEventListener('click', togglePosition);

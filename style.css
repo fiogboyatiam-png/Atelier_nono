@@ -2253,3 +2253,39 @@ body .account {
     max-width: 4.5rem;
   }
 }
+
+/* À préparer et fiches de commande */
+#prepList {
+  align-items: start;
+}
+
+#prepList > .filters {
+  grid-column: 1 / -1;
+}
+
+#prepList .drop {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.quick {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  margin-block: 0.5rem;
+}
+
+body .quick > * {
+  display: grid;
+  place-items: center;
+  min-height: 2.75rem;
+  margin: 0;
+  padding: 0.4rem 0.5rem;
+  font-size: 0.85rem;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.quick > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
