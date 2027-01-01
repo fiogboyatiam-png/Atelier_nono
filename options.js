@@ -61,6 +61,15 @@ function promiseNotices() {
   }));
 }
 
+// Localisations reçues, avec les articles commandés
+function positionNotices() {
+  return orders.filter((o) => o.status === 'nouvelle' && orderMap(o)).map((o) => ({
+    id: `gps-${o.id}-${o.gps_at ?? ''}`, go: 'orders', target: String(o.id), tone: 'good',
+    title: o.gps_at ? `${o.customer_name} t'envoie sa localisation sur WhatsApp` : `${o.customer_name} a joint sa localisation`,
+    body: `${itemsText(o)} - ${o.total} F`
+  }));
+}
+
 // Préviens-moi
 function alertButton(p) {
   const waiting = stockAlerts.some((a) => a.product_id === String(p.id) && a.user_id === user?.id);
@@ -262,6 +271,7 @@ const GPS = /\s*GPS (-?\d+\.\d+),(-?\d+\.\d+)$/;
 let position = '';
 
 const placeText = (room) => room.replace(GPS, '').replace(/\s*[,:]$/, '');
+const orderMap = (o) => (o.gps ? `https://www.google.com/maps?q=${o.gps}` : mapUrl(o.room));
 const mapUrl = (room) => {
   const found = room.match(GPS);
   return found ? `https://www.google.com/maps?q=${found[1]},${found[2]}` : '';
@@ -269,7 +279,8 @@ const mapUrl = (room) => {
 
 function setPosition(value) {
   position = value;
-  $('gpsBtn').textContent = value ? 'Position ajoutée (toucher pour retirer)' : 'Envoyer ma position';
+  $('gpsBtn').textContent = value ? 'Position jointe (toucher pour retirer)' : 'Joindre ma position';
+  $('gpsBtn').className = `${value ? 'btn-light' : 'btn'} w-full`;
   $('gpsBtn').setAttribute('aria-pressed', !!value);
   applyMode();
 }
@@ -297,17 +308,27 @@ async function togglePosition() {
 // Envoi de sa propre position : le lien WhatsApp est touché à la main,
 // sinon l'iPhone bloque l'ouverture après la recherche GPS
 async function sharePosition(target) {
-  const order = isAdmin ? orders.find((o) => String(o.id) === target) : null;
+  const order = isAdmin
+    ? orders.find((o) => String(o.id) === target)
+    : myOrders.find((o) => String(o.id) === target) ?? myOrders.find((o) => o.status === 'nouvelle');
   const person = isAdmin && !order ? peopleList().find((p) => p.key === target) : null;
   const number = isAdmin ? waNumber(order?.phone ?? person?.phone) : WHATSAPP_NUMBER;
   $('shareStatus').textContent = 'Recherche de ta position...';
   $('shareLink').classList.add('hidden');
   $('shareDialog').showModal();
   try {
-    const url = `https://www.google.com/maps?q=${await locate()}`;
+    const gps = await locate();
+    const url = `https://www.google.com/maps?q=${gps}`;
     const text = isAdmin
       ? `Bonjour ${order?.customer_name ?? person?.name ?? ''}, voici où je suis : ${url}`
-      : `Bonjour, c'est ${$('firstName').value.trim() || 'un client'}. Voici ma position : ${url}`;
+      : [
+        `Bonjour, c'est ${order?.customer_name ?? ($('firstName').value.trim() || 'un client')}. Voici ma position : ${url}`,
+        ...(order ? [`Ma commande : ${itemsText(order)} (${order.total} F)`] : [])
+      ].join('\n');
+    // La notification de Norel part quand le client touche le bouton WhatsApp
+    $('shareLink').onclick = isAdmin || !order ? null : async () => {
+      await db.rpc('share_position', { p_id: String(order.id), p_gps: gps });
+    };
     $('shareLink').href = `https://wa.me/${number}?text=${encodeURIComponent(text)}`;
     $('shareLink').classList.remove('hidden');
     $('shareStatus').textContent = 'Position trouvée.';
@@ -325,7 +346,8 @@ function courierLink(o) {
     o.phone ? `Numéro : ${o.phone}` : '',
     `Lieu : ${placeText(o.room)}`,
     `Heure : ${o.recess_slot}`,
-    mapUrl(o.room) ? `Carte : ${mapUrl(o.room)}` : '',
+    `Articles : ${itemsText(o)}`,
+    orderMap(o) ? `Carte : ${orderMap(o)}` : '',
     rest > 0 ? `À encaisser : ${rest} F` : 'Déjà payé'
   ].filter(Boolean).join('\n');
   return `<a class="btn-light" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(text)}">Envoyer au livreur</a>`;
@@ -337,7 +359,7 @@ function deliveryTools(o, hello) {
   const toDeliver = o.status === 'nouvelle';
   const link = (href, label) => `<a class="btn-light" target="_blank" rel="noopener" href="${href}">${label}</a>`;
   const chat = (text) => `https://wa.me/${number}?text=${encodeURIComponent(text)}`;
-  const map = mapUrl(o.room);
+  const map = orderMap(o);
   const buttons = [
     map ? link(map, 'Voir sur la carte') : '',
     !map && number && toDeliver && !/^Retrait :/.test(o.room)

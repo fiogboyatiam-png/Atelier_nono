@@ -42,7 +42,7 @@ function renderAdminNotices() {
     id: `chat-${m.id}`, go: 'messages', target: m.user_id, tone: 'info',
     title: `Message de ${accounts.find((x) => x.user_id === m.user_id)?.first_name || 'un client'}`, body: m.body
   }));
-  notices = [...claims, ...promiseNotices(), ...written, ...asked, ...fresh];
+  notices = [...positionNotices(), ...claims, ...promiseNotices(), ...written, ...asked, ...fresh];
   showNotices();
 }
 

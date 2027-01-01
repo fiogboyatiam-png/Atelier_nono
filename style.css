@@ -2289,3 +2289,15 @@ body .quick > * {
 .quick > :last-child:nth-child(odd) {
   grid-column: 1 / -1;
 }
+
+.place-box {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.85rem;
+  border: 2px dashed #8b5cc7;
+  border-radius: 1rem;
+}
+
+.place-box.hidden {
+  display: none;
+}

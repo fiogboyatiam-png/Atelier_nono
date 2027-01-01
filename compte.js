@@ -49,7 +49,7 @@ function renderHistory() {
       ${paymentPart(o)}
       <button type="button" class="btn-light w-full" data-receipt="${o.id}">Mon reçu</button>
       ${o.status === 'nouvelle' ? `<div class="actions"><button type="button" class="btn" data-nudge="${o.id}">Relancer</button>
-      <button type="button" class="btn-light" data-mypos="norel">Envoyer ma position à Norel</button>
+      <button type="button" class="btn-light" data-mypos="${o.id}">Envoyer ma position à Norel</button>
       <button type="button" class="btn-light" data-cancel="${o.id}">Annuler</button></div>` : ''}
     </div>
   </details>`).join('');

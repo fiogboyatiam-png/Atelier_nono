@@ -295,8 +295,7 @@ function applyMode() {
   $('roomFields').classList.toggle('hidden', mode !== 'salle');
   $('zoneFields').classList.toggle('hidden', mode !== 'livraison');
   $('slotFields').classList.toggle('hidden', mode === 'livraison');
-  $('address').classList.toggle('hidden', !written);
-  $('gpsBtn').classList.toggle('hidden', !written);
+  $('placeBox').classList.toggle('hidden', !written);
   $('address').placeholder = mode === 'autre' ? 'Où veux-tu recevoir ta commande ?' : 'Repère pour te trouver';
   
   $('modeInfo').classList.toggle('hidden', mode !== 'retrait');

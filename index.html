@@ -453,8 +453,13 @@
       
     </div>
     <p id="modeInfo" class="hidden text-sm"></p>
-    <input id="address" class="field hidden" maxlength="75" aria-label="Lieu ou repère">
-    <button id="gpsBtn" type="button" class="btn-light hidden w-full">Envoyer ma position</button>
+    <div id="placeBox" class="place-box hidden">
+      <label class="block font-semibold">Lieu de livraison
+        <input id="address" class="field" maxlength="75">
+      </label>
+      <button id="gpsBtn" type="button" class="btn w-full">Joindre ma position</button>
+      <p class="text-sm">Norel te trouve plus facilement sur la carte.</p>
+    </div>
     <div id="slotFields" class="space-y-3">
       <label class="block">Horaire
         <select id="slot" class="field">
