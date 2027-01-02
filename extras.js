@@ -40,6 +40,7 @@ const loadImage = (src) => new Promise((resolve) => {
 });
 
 async function poster() {
+  await document.fonts.load('84px Yellowtail').catch(() => {});
   await document.fonts.ready;
   const canvas = document.createElement('canvas');
   canvas.width = 1080;
@@ -71,7 +72,7 @@ async function poster() {
     pen.drawImage(logo, (logo.width - side) / 2, (logo.height - side) / 2, side, side, 430, 90, 220, 220);
     pen.restore();
   }
-  write("L'Atelier de Norel", 420, '600 92px "Playfair Display", serif', '#fffaf1');
+  write('Norel', 425, '150px Yellowtail, cursive', '#f0cd7c');
   write($('tagline').textContent, 488, '40px "Plus Jakarta Sans", sans-serif', '#f0cd7c');
 
   const address = `${location.origin}${location.pathname.replace(/index\.html$/, '')}`;

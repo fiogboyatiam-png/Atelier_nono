@@ -423,36 +423,6 @@ body .filters button[aria-pressed="true"] {
   grid-template-columns: repeat(3, 1fr);
 }
 
-.home {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
-  gap: 1rem;
-  max-width: 48rem;
-  margin-inline: auto;
-}
-
-.home button {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 2.5rem 1rem;
-  border-radius: 1.5rem;
-  background: #7c4dbe;
-  color: #fff;
-  font-size: 1.3rem;
-}
-
-.home svg {
-  width: 3rem;
-  height: 3rem;
-}
-
-.home span {
-  font-size: 0.9rem;
-  opacity: 0.85;
-}
-
 #list-boutique,
 #list-favoris {
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 18rem));
@@ -787,7 +757,6 @@ body article.product > .soldout {
 }
 
 body .product,
-body .home button,
 body .btn,
 body .btn-light,
 .menu button {
@@ -795,8 +764,7 @@ body .btn-light,
 }
 
 @media (hover: hover) {
-  body .product:hover,
-  body .home button:hover {
+  body .product:hover {
     transform: translateY(-6px);
     box-shadow: 0 14px 30px rgb(47 33 66 / 0.18);
   }
@@ -804,20 +772,17 @@ body .btn-light,
 
 body .btn:active,
 body .btn-light:active,
-body .home button:active,
 .menu button:active {
   transform: scale(0.95);
 }
 
 .enter .card,
-.home button,
 .hero,
 .notice {
   animation: rise 0.5s ease both;
 }
 
-.enter .card:nth-child(2),
-.home button:nth-child(2) {
+.enter .card:nth-child(2) {
   animation-delay: 0.1s;
 }
 
@@ -908,27 +873,6 @@ body .home button:active,
   .topbar {
     flex-wrap: wrap;
   }
-}
-
-.steps {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 0.5rem;
-  max-width: 42rem;
-  margin-inline: auto;
-  text-align: center;
-  font-size: 0.85rem;
-}
-
-.steps strong {
-  display: grid;
-  place-items: center;
-  width: 2rem;
-  height: 2rem;
-  margin: 0 auto 0.35rem;
-  border-radius: 50%;
-  background: #7c4dbe;
-  color: #fff;
 }
 
 .models {
@@ -1162,10 +1106,6 @@ body .tabs button {
 
 .tabs {
   grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr));
-}
-
-.home button {
-  padding: 1.25rem 1rem;
 }
 
 .logo {
@@ -1596,26 +1536,11 @@ html::after {
   animation: flow 9s linear infinite alternate;
 }
 
-body .home button {
-  background: linear-gradient(135deg, #6d3bb3, #b8336a);
-}
-
-body .home button:nth-child(2) {
-  background: linear-gradient(135deg, #0d7471, #3f4fa8);
-}
-
-body .home button:nth-child(3) {
-  background: linear-gradient(135deg, #a8500f, #a32d63);
-}
-
-.home button,
 body article.product,
 body .ask {
   transition: translate 0.25s, box-shadow 0.25s;
 }
 
-.home button:hover,
-.home button:active,
 body article.product:hover {
   translate: 0 -0.3rem;
   box-shadow: 0 0 0 2px #e3b95b, 0 0 28px rgb(217 70 122 / 0.45);
@@ -2299,5 +2224,1209 @@ body .quick > * {
 }
 
 .place-box.hidden {
+  display: none;
+}
+
+/* Notifications qui clignotent */
+.bell.ringing {
+  animation: ring 1.2s ease-in-out infinite;
+}
+
+.bell.ringing .bell-count {
+  animation: blink 0.8s steps(2, start) infinite;
+}
+
+.notice.unread {
+  animation: glow 1.4s ease-in-out 4;
+}
+
+@keyframes ring {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(217, 70, 122, 0.8); }
+  50% { box-shadow: 0 0 0 7px rgba(217, 70, 122, 0); }
+}
+
+@keyframes blink {
+  to { opacity: 0.25; }
+}
+
+@keyframes glow {
+  50% { box-shadow: 0 0 0 4px rgba(227, 185, 91, 0.8); }
+}
+
+#message:not(.hidden) {
+  cursor: pointer;
+}
+
+/* Accueil ou articles : une fois un choix fait, les articles sont en haut */
+#shop.browsing > #welcome,
+#shop.browsing > .hero,
+#shop.browsing > #showcase,
+#shop.browsing > #installBtn,
+#shop.browsing > #loyalty,
+#shop.browsing > #loyalty {
+  display: none;
+}
+
+#logo + div {
+  cursor: pointer;
+}
+
+#favBtn.on svg {
+  fill: #d9467a;
+  stroke: #d9467a;
+}
+
+/* Boutons de choix plus visibles */
+body .filters button {
+  border: 2px solid #8b5cc7;
+}
+
+.due-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.9rem 1rem;
+  border-radius: 1rem;
+  background: #9f1239;
+  color: #fff;
+  font-size: 1.05rem;
+}
+
+.due-banner.hidden {
+  display: none;
+}
+
+.due-box {
+  grid-column: 1 / -1;
+}
+
+.due-row {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.75rem;
+  border: 2px solid #be123c;
+  border-radius: 1rem;
+}
+
+.due-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 1.15rem;
+}
+
+.promised {
+  padding: 0.4rem 0.7rem;
+  border-left: 4px solid #e3b95b;
+  font-size: 0.9rem;
+}
+
+.located {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.7rem;
+  border: 2px solid #0f8a84;
+  border-radius: 0.9rem;
+  font-weight: 600;
+}
+
+.located small {
+  display: block;
+  font-weight: 400;
+}
+
+.map-link {
+  text-decoration: underline;
+  font-weight: 600;
+}
+
+.map-link.hidden {
+  display: none;
+}
+
+body .trash {
+  border: 2px solid #be123c;
+}
+
+body .trash.hidden {
+  display: none;
+}
+
+#prepList .chips button {
+  padding: 0.35rem 0.7rem;
+  border: 2px solid #8b5cc7;
+  border-radius: 999px;
+}
+
+#prepList .chips button[aria-pressed="true"] {
+  background: #0f8a84;
+  border-color: #0f8a84;
+  color: #fff;
+  text-decoration: line-through;
+}
+
+#prepList .person-drop > div {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.low-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.thread {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.partner-tag {
+  padding-left: 0.5rem;
+  border-left: 4px solid;
+  font-size: 0.75rem;
+}
+
+.partner-head {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 1rem;
+  border-radius: 1.25rem;
+  color: #fff;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
+}
+
+.partner-head.hidden {
+  display: none;
+}
+
+.partner-head img {
+  width: 4rem;
+  height: 4rem;
+  border-radius: 999px;
+  object-fit: cover;
+}
+
+body .color-field {
+  height: 3rem;
+  padding: 0.25rem;
+}
+
+.mfa-qr {
+  width: 12rem;
+  max-width: 100%;
+  margin-inline: auto;
+  background: #fff;
+  padding: 0.5rem;
+}
+
+code {
+  overflow-wrap: anywhere;
+}
+
+.install-block {
+  padding: 0.75rem;
+  border: 2px solid transparent;
+  border-radius: 1rem;
+}
+
+.install-block.mine {
+  border-color: #8b5cc7;
+}
+
+/* Discussion plus grande */
+.chat-links {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  text-align: center;
+}
+
+body .chat .chat-links > * {
+  padding: 0.5rem 0.4rem;
+  font-size: 0.85rem;
+}
+
+body .chat .chat-log {
+  font-size: 1rem;
+}
+
+@media (min-width: 641px) {
+  body .chat:not(.hidden) {
+    width: min(34rem, calc(100vw - 2rem));
+    height: min(48rem, calc(100vh - 7rem));
+  }
+}
+
+@media (max-width: 640px) {
+  body .chat #chatInput {
+    height: 2.9rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bell.ringing,
+  .bell.ringing .bell-count,
+  .notice.unread {
+    animation: none;
+  }
+}
+
+body .trash:not(.hidden) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  background: #fff1f2;
+  color: #9f1239;
+}
+
+/* Menu des rubriques : tout reste visible, sur une ou plusieurs lignes */
+body .tabs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.35rem;
+}
+
+body .tabs button {
+  flex: 1 0 auto;
+  padding: 0.5rem 0.9rem;
+  font-size: 0.9rem;
+}
+
+body .tabs .btn {
+  background: #6d3fb8;
+  color: #fff;
+}
+
+#referCard.hidden,
+#sellCard.hidden {
+  display: none;
+}
+
+/* Aller à l'essentiel : un accueil court, les articles tout de suite */
+body #shop.space-y-8 > * + * {
+  margin-top: 1rem;
+}
+
+body #shop .welcome {
+  margin-bottom: 0;
+  padding: 0.5rem 1rem;
+}
+
+body .hero h2 {
+  font-size: clamp(1.5rem, 3vw, 2.25rem);
+}
+
+body .hero p {
+  display: none;
+}
+
+#homeBtn.on {
+  background: #e3b95b;
+  color: #2f2142;
+}
+
+#homeBtn.hidden {
+  display: none;
+}
+
+body .tabs img {
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 999px;
+  object-fit: cover;
+}
+
+body .topbar #homeBtn.on {
+  background: #e3b95b !important;
+  color: #2f2142;
+}
+
+body .tabs {
+  padding: 0.35rem;
+  row-gap: 0;
+}
+
+body .tabs button {
+  min-height: 0;
+  padding: 0.4rem 0.8rem;
+}
+
+body main {
+  padding-top: 0.75rem;
+}
+
+/* ------------------------------------------------------------
+   Habillage : prune, framboise et or
+   ------------------------------------------------------------ */
+:root {
+  --prune: #2f2142;
+  --framboise: #b8336a;
+  --violet: #6d3fb8;
+  --or: #e3b95b;
+  --papier: #fbf6ee;
+  --carte: #fff;
+  --trait: rgb(47 33 66 / 0.12);
+}
+
+html.dark {
+  --papier: #171220;
+  --carte: #251d33;
+  --trait: rgb(255 255 255 / 0.13);
+}
+
+html:not(.dark) body:not(.partner-theme):not(:has(#admin:not(.hidden))),
+html.dark body:not(.partner-theme) {
+  background: var(--papier);
+}
+
+/* Un fond calme pour que les articles ressortent */
+html::after {
+  display: none;
+}
+
+body::before,
+body::after {
+  animation: none;
+  opacity: 0.85;
+}
+
+/* En-tête */
+body:not(.partner-theme) .topbar {
+  background: linear-gradient(110deg, #2f2142, #5b2a86 30%, #8d2f6b 60%, #1d5c6b);
+  animation: none;
+}
+
+.topbar {
+  gap: 0.6rem;
+  padding-block: 0.7rem;
+}
+
+/* Bonjour : une petite pastille qui passe */
+body #shop .welcome {
+  position: fixed;
+  top: calc(0.75rem + env(safe-area-inset-top));
+  left: 50%;
+  z-index: 55;
+  display: block;
+  width: max-content;
+  max-width: calc(100% - 2rem);
+  margin: 0;
+  padding: 0.55rem 1.2rem;
+  border: 1px solid var(--or);
+  border-radius: 999px;
+  background: var(--prune);
+  color: #fff;
+  font-weight: 600;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.3);
+  translate: -50% 0;
+  pointer-events: none;
+  animation: bonjour 3.2s ease both;
+}
+
+body #shop .welcome:empty {
+  display: none;
+}
+
+@keyframes bonjour {
+  0% { opacity: 0; translate: -50% -1rem; }
+  12%, 82% { opacity: 1; translate: -50% 0; }
+  100% { opacity: 0; translate: -50% -1rem; }
+}
+
+/* Titre d'accueil */
+body:not(.partner-theme) .hero em {
+  background: none;
+  color: var(--framboise) !important;
+  animation: none;
+}
+
+html.dark body:not(.partner-theme) .hero em {
+  color: var(--or) !important;
+}
+
+/* Les rubriques : de vraies portes, lisibles */
+body #tabs.tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.55rem;
+  max-width: 54rem;
+  padding: 0;
+  background: none;
+}
+
+body #tabs button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.4rem;
+  min-width: 0;
+  padding: 0.65rem 0.3rem 0.55rem;
+  border: 1px solid var(--trait);
+  border-radius: 1.1rem;
+  background: var(--carte);
+  color: var(--prune);
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  overflow-wrap: anywhere;
+  box-shadow: 0 3px 12px rgb(47 33 66 / 0.07);
+}
+
+html.dark body #tabs button {
+  color: #fff;
+}
+
+body #tabs .door {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.9rem;
+  height: 3.3rem;
+  overflow: hidden;
+  border: 2px solid var(--or);
+  border-radius: 999px 999px 0.6rem 0.6rem;
+  background: var(--violet);
+  color: #fff;
+}
+
+body #tabs button:nth-child(4n + 2) .door { background: var(--framboise); }
+body #tabs button:nth-child(4n + 3) .door { background: #0f7a76; }
+body #tabs button:nth-child(4n) .door { background: #a2601c; }
+
+body #tabs .door img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+body #tabs .door svg {
+  width: 1.4rem;
+  height: 1.4rem;
+}
+
+body #tabs button.btn {
+  border-color: var(--or);
+  background: var(--violet);
+  color: #fff;
+}
+
+body #tabs button.btn .door {
+  background: var(--prune);
+}
+
+body #tabs button:focus-visible {
+  outline: 3px solid var(--or);
+  outline-offset: 2px;
+}
+
+/* Dans une rubrique, les portes se resserrent */
+body #shop.browsing #tabs button {
+  flex-direction: row;
+  justify-content: center;
+  min-height: 2.9rem;
+  padding: 0.35rem 0.4rem;
+}
+
+body #shop.browsing #tabs .door {
+  display: none;
+}
+
+@media (min-width: 40rem) {
+  body #tabs.tabs {
+    grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+  }
+
+  body #shop.browsing #tabs .door {
+    display: grid;
+    width: 1.8rem;
+    height: 2rem;
+    border-width: 1px;
+  }
+
+  body #shop.browsing #tabs .door svg {
+    width: 1rem;
+    height: 1rem;
+  }
+}
+
+/* Vitrine */
+body .star-item {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  padding: 0;
+}
+
+body .star-item span,
+body .star-item strong {
+  position: relative;
+  bottom: auto;
+}
+
+body .star-item span {
+  padding-top: 2.5rem;
+  background: linear-gradient(transparent, rgb(30 18 46 / 0.88));
+}
+
+body .star-item strong {
+  margin-top: -1px;
+  background: rgb(30 18 46 / 0.88);
+}
+
+@media (min-width: 40rem) {
+  #showcaseList {
+    justify-content: safe center;
+  }
+}
+
+/* Cartes des articles */
+body article.card.product {
+  padding: 0.6rem;
+  border: 1px solid var(--trait);
+  border-radius: 1.4rem;
+  box-shadow: 0 8px 24px rgb(47 33 66 / 0.08);
+}
+
+body:not(.partner-theme) article.card.product {
+  background: var(--carte);
+}
+
+body article.product:hover {
+  box-shadow: 0 0 0 2px var(--or), 0 14px 30px rgb(47 33 66 / 0.18);
+}
+
+body article.product h3 {
+  font-size: 0.98rem;
+  line-height: 1.3;
+}
+
+body article.product .price strong {
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+html.dark body article.product .price strong {
+  color: var(--or);
+}
+
+body article.product .card-actions {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+body article.product .card-actions > * {
+  flex: 1 1 auto;
+}
+
+body article.product .card-actions > :first-child {
+  flex-basis: 100%;
+  min-height: 2.75rem;
+}
+
+body article.product .card-actions > [data-share] {
+  flex: 0 0 3rem;
+}
+
+body article.product .card-actions > [data-share]:nth-child(2) {
+  flex: 1 0 100%;
+}
+
+/* Boutons et champs */
+body:not(.partner-theme) .btn {
+  border-color: var(--violet);
+  background: var(--violet);
+}
+
+body .btn,
+body .btn-light {
+  border-radius: 999px;
+}
+
+body .field {
+  min-height: 2.75rem;
+  border-radius: 0.9rem;
+}
+
+body .card {
+  border-radius: 1.25rem;
+}
+
+body .btn:focus-visible,
+body .btn-light:focus-visible,
+body .field:focus-visible {
+  outline: 3px solid var(--or);
+  outline-offset: 2px;
+}
+
+body:not(.partner-theme) .ask .btn {
+  border-color: var(--or);
+  background: var(--or);
+  color: var(--prune);
+}
+
+/* Barre du bas de l'Espace Norel */
+body .menu-main button,
+body .menu-main button svg {
+  color: #f8efdc;
+}
+
+body .menu-main button {
+  border-color: transparent;
+  border-radius: 1rem;
+  background: transparent;
+}
+
+body .menu-main button.current,
+body .menu-main button[aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--or);
+  color: var(--prune);
+}
+
+body .menu-main button.current svg,
+body .menu-main button[aria-pressed="true"] svg {
+  color: var(--prune);
+}
+
+/* Les boutons du haut tiennent sur une ligne */
+@media (max-width: 26rem) {
+  .topbar > .flex:last-child {
+    flex-wrap: wrap;
+    gap: 0.35rem;
+  }
+
+  body .topbar > .flex:last-child > .btn-light {
+    padding: 0.45rem 0.65rem;
+  }
+}
+
+/* ------------------------------------------------------------
+   Un mélange de couleurs, et des boutons qui se voient
+   ------------------------------------------------------------ */
+.tap-hint {
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-align: center;
+  opacity: 0.8;
+}
+
+#shop.browsing > #tabsHint {
+  display: none;
+}
+
+body #tabs button { --c: #6d3fb8; --bord: #452479; }
+body #tabs button:nth-child(6n + 2) { --c: #c2356a; --bord: #851f47; }
+body #tabs button:nth-child(6n + 3) { --c: #0f7a76; --bord: #07504d; }
+body #tabs button:nth-child(6n + 4) { --c: #a85f14; --bord: #703c07; }
+body #tabs button:nth-child(6n + 5) { --c: #2f5fb3; --bord: #1c3e7a; }
+body #tabs button:nth-child(6n) { --c: #8a3a8f; --bord: #5a1f5e; }
+
+/* Des pavés en relief qui s'enfoncent quand on les touche */
+body #shop #tabs button,
+html.dark body #shop #tabs button {
+  position: relative;
+  margin-bottom: 4px;
+  border: 0;
+  background: var(--c);
+  color: #fff;
+  box-shadow: 0 4px 0 var(--bord), 0 8px 16px rgb(0 0 0 / 0.18);
+}
+
+body #shop #tabs .door {
+  border-color: #fff;
+  background: rgb(255 255 255 / 0.18);
+}
+
+body #shop:not(.browsing) #tabs button::after {
+  content: "\203A";
+  position: absolute;
+  top: 0.3rem;
+  right: 0.5rem;
+  font-size: 1.3rem;
+  line-height: 1;
+}
+
+body #shop.browsing #tabs button,
+html.dark body #shop.browsing #tabs button {
+  background: var(--carte);
+  color: inherit;
+  box-shadow: inset 0 0 0 2px var(--c), 0 4px 0 var(--bord);
+}
+
+body #shop.browsing #tabs button.btn,
+html.dark body #shop.browsing #tabs button.btn {
+  background: var(--c);
+  color: #fff;
+  box-shadow: 0 0 0 3px var(--or), 0 4px 0 3px var(--bord);
+}
+
+body #shop.browsing #tabs .door {
+  background: var(--c);
+}
+
+body #tabs button:active,
+.square:active,
+.today-tile:active,
+body .filters button:active {
+  translate: 0 3px;
+  box-shadow: 0 1px 0 rgb(0 0 0 / 0.3);
+}
+
+/* Les articles alternent les couleurs */
+body:not(.partner-theme) .products article.product:nth-child(4n + 2) .btn { border-color: #c2356a; background: #c2356a; }
+body:not(.partner-theme) .products article.product:nth-child(4n + 3) .btn { border-color: #0f7a76; background: #0f7a76; }
+body:not(.partner-theme) .products article.product:nth-child(4n) .btn { border-color: #a85f14; background: #a85f14; }
+body article.card.product { border-top: 4px solid #6d3fb8; }
+body article.card.product:nth-child(4n + 2) { border-top-color: #c2356a; }
+body article.card.product:nth-child(4n + 3) { border-top-color: #0f7a76; }
+body article.card.product:nth-child(4n) { border-top-color: #a85f14; }
+
+/* Cases des commandes : « Voir » dit qu'on peut les toucher */
+body .square,
+body .today-tile {
+  position: relative;
+  margin-bottom: 4px;
+  box-shadow: 0 4px 0 rgb(0 0 0 / 0.32), 0 8px 16px rgb(0 0 0 / 0.15);
+  cursor: pointer;
+}
+
+body .square::after,
+body .today-tile::after {
+  content: "Voir \203A";
+  padding: 0.1rem 0.6rem;
+  border-radius: 999px;
+  background: #fff;
+  color: #2f2142;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
+
+body .square::after {
+  margin-top: 0.25rem;
+}
+
+body .today-tile::after {
+  grid-column: 1 / -1;
+  justify-self: end;
+  margin-top: 0.35rem;
+}
+
+body .square[aria-pressed="true"]::after {
+  content: "Affiché";
+  background: var(--or);
+}
+
+/* Boutons de tri : pleins, en relief, chacun sa couleur */
+body .filters button {
+  --c: #6d3fb8;
+  margin-bottom: 3px;
+  border: 2px solid var(--c);
+  background: #fff;
+  color: #2f2142;
+  font-weight: 600;
+  box-shadow: 0 3px 0 var(--c);
+}
+
+body .filters button:nth-child(5n + 2) { --c: #c2356a; }
+body .filters button:nth-child(5n + 3) { --c: #0f7a76; }
+body .filters button:nth-child(5n + 4) { --c: #a85f14; }
+body .filters button:nth-child(5n) { --c: #2f5fb3; }
+
+html.dark body .filters button {
+  background: #251d33;
+  color: #fff;
+}
+
+body .filters button[aria-pressed="true"],
+html.dark body .filters button[aria-pressed="true"] {
+  border-color: var(--c);
+  background: var(--c);
+  color: #fff;
+}
+
+.kind-picks {
+  margin-block: 0.35rem;
+}
+
+.kind-picks:empty {
+  display: none;
+}
+
+/* Beaucoup de rubriques : l'accueil reste court */
+body #tabs button.more-tabs { --c: #2f2142; --bord: #120a1c; }
+
+body #shop:not(.browsing) #tabs.many:not(.all) button[data-tab]:nth-child(n + 6) {
+  display: none;
+}
+
+/* Dans une rubrique : une seule ligne que l'on fait glisser */
+body #shop.browsing #tabs.tabs {
+  position: relative;
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: safe center;
+  max-width: 54rem;
+  padding: 4px 4px 9px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+body #shop.browsing #tabs button {
+  flex: 0 0 auto;
+  margin-bottom: 0;
+  padding-inline: 0.9rem;
+  white-space: nowrap;
+}
+
+body #shop.browsing #tabs button.more-tabs {
+  display: none;
+}
+
+/* Flèches de la ligne des rubriques */
+.tabs-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: 54rem;
+  margin-inline: auto;
+}
+
+body .tabs-bar > #tabs {
+  flex: 1;
+  min-width: 0;
+}
+
+body .tabs-arrow {
+  flex: none;
+  width: 2.2rem;
+  height: 2.6rem;
+  margin-bottom: 5px;
+  border: 2px solid #fff;
+  border-radius: 999px;
+  background: var(--prune);
+  color: #fff;
+  font-size: 1.7rem;
+  font-weight: 700;
+  line-height: 1;
+  box-shadow: 0 0 0 2px var(--or), 0 4px 10px rgb(0 0 0 / 0.3);
+}
+
+body .tabs-arrow[hidden],
+body #shop:not(.browsing) .tabs-arrow {
+  display: none;
+}
+
+/* Services, parrainage et vente : à part des articles */
+.extra-tabs {
+  display: grid;
+  gap: 0.5rem;
+  width: 100%;
+  max-width: 34rem;
+  margin-inline: auto;
+  padding-top: 0.9rem;
+  border-top: 2px dashed var(--or);
+}
+
+.extra-tabs h2 {
+  font-size: 1.15rem;
+  text-align: center;
+}
+
+body .extra-tabs button {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.45rem 0.9rem;
+  border: 1px solid var(--trait);
+  border-radius: 1rem;
+  background: var(--carte);
+  color: var(--prune);
+  font-weight: 600;
+  text-align: left;
+  box-shadow: 0 3px 0 rgb(47 33 66 / 0.22);
+}
+
+html.dark body .extra-tabs button {
+  color: #fff;
+}
+
+body .extra-tabs button::after {
+  content: "\203A";
+  margin-left: auto;
+  font-size: 1.4rem;
+  line-height: 1;
+}
+
+body .extra-tabs button:active {
+  translate: 0 2px;
+  box-shadow: none;
+}
+
+.extra-tabs .door {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.2rem;
+  height: 2.2rem;
+  border-radius: 0.7rem;
+  background: var(--prune);
+  color: var(--or);
+}
+
+.extra-tabs .door svg {
+  width: 1.2rem;
+  height: 1.2rem;
+}
+
+#shop.browsing > .extra-tabs {
+  display: none;
+}
+
+/* Ces pages sont à part : pas de rubriques d'articles au-dessus */
+#shop.extra-page > .tabs-bar {
+  display: none;
+}
+
+/* Le nom, écrit à la main */
+.brand,
+.splash .brand {
+  display: inline-block;
+  position: relative;
+  padding-inline: 0.15em 0.3em;
+  font-family: Yellowtail, "Playfair Display", cursive;
+  font-weight: 400;
+  line-height: 1.1;
+}
+
+.brand::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  bottom: -0.05em;
+  left: 0.1em;
+  height: 0.22em;
+  border-bottom: 0.07em solid var(--or);
+  border-radius: 0 0 60% 40%;
+  rotate: -3deg;
+}
+
+.topbar .brand,
+body.partner-theme .topbar h1.brand {
+  font-size: 2.3rem;
+}
+
+.topbar .brand {
+  color: #f6d78d;
+  text-shadow: 0 2px 10px rgb(0 0 0 / 0.35);
+}
+
+.splash .brand {
+  font-size: 5rem;
+  color: #f6d78d;
+}
+
+.brand-page {
+  align-self: center;
+  color: var(--violet);
+  font-size: 4rem;
+}
+
+html.dark .brand-page {
+  color: #f6d78d;
+}
+
+/* Couleurs proposées aux revendeurs */
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  padding: 0.35rem 0.1rem;
+}
+
+body .swatches button {
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 3px solid #fff;
+  border-radius: 999px;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.25);
+}
+
+body .swatches button[aria-pressed="true"] {
+  box-shadow: 0 0 0 3px var(--or), 0 2px 6px rgb(0 0 0 / 0.25);
+}
+
+/* ------------------------------------------------------------
+   Chez un revendeur : sa couleur partout, toujours lisible
+   ------------------------------------------------------------ */
+body.partner-theme {
+  background: var(--tint) !important;
+  color: var(--deep);
+}
+
+html.dark body.partner-theme {
+  background: var(--night) !important;
+  color: #fff;
+}
+
+body.partner-theme::before,
+body.partner-theme::after {
+  display: none;
+}
+
+body.partner-theme .topbar {
+  border-color: var(--or);
+  background: linear-gradient(120deg, var(--deep), var(--partner));
+  color: #fff;
+  animation: none;
+}
+
+body.partner-theme .topbar p,
+body.partner-theme .topbar button,
+body.partner-theme .topbar .btn-light {
+  color: #fff;
+}
+
+body.partner-theme .topbar button,
+body.partner-theme .topbar .btn-light {
+  border-color: rgb(255 255 255 / 0.7);
+}
+
+body.partner-theme .partner-head {
+  border: 0;
+  background: linear-gradient(135deg, var(--partner), var(--deep));
+  color: #fff;
+  text-shadow: none;
+  box-shadow: 0 10px 26px rgb(0 0 0 / 0.18);
+}
+
+body.partner-theme .partner-head h2,
+body.partner-theme .partner-head p {
+  color: #fff;
+}
+
+body.partner-theme .partner-head img {
+  border: 3px solid #fff;
+}
+
+body.partner-theme .card,
+body.partner-theme .card h3,
+body.partner-theme .card p {
+  color: var(--deep);
+}
+
+body.partner-theme .card {
+  background: #fff;
+}
+
+html.dark body.partner-theme .card {
+  background: var(--night-card);
+}
+
+html.dark body.partner-theme .card,
+html.dark body.partner-theme .card h3,
+html.dark body.partner-theme .card p {
+  color: #fff;
+}
+
+body.partner-theme article.card.product {
+  border-top: 4px solid var(--partner);
+}
+
+body.partner-theme article.product .price strong {
+  color: var(--partner);
+}
+
+html.dark body.partner-theme article.product .price strong {
+  color: var(--glow);
+}
+
+body.partner-theme .btn,
+body.partner-theme #chatBtn,
+body.partner-theme #cartBar button {
+  border-color: var(--partner);
+  background: var(--partner);
+  color: #fff;
+}
+
+body.partner-theme #chatBtn {
+  border: 2px solid #fff;
+}
+
+body.partner-theme .btn-light {
+  border-color: var(--partner);
+  color: var(--deep);
+}
+
+html.dark body.partner-theme .btn-light {
+  border-color: var(--glow);
+  color: var(--glow);
+}
+
+body.partner-theme .field,
+html.dark body.partner-theme .field {
+  border-color: var(--partner);
+}
+
+body.partner-theme .field {
+  background-color: #fff;
+  color: var(--deep);
+}
+
+html.dark body.partner-theme .field {
+  background-color: var(--night-card);
+  color: #fff;
+}
+
+body.partner-theme #tabs button:nth-child(n),
+body.partner-theme .filters button:nth-child(n) {
+  --c: var(--partner);
+  --bord: var(--deep);
+}
+
+body.partner-theme .tabs-arrow {
+  background: var(--deep);
+}
+
+body.partner-theme .topbar .logo {
+  background: var(--partner);
+}
+
+html.dark body.partner-theme .topbar .btn-light {
+  border-color: rgb(255 255 255 / 0.7);
+  color: #fff;
+}
+
+body.partner-theme h2.font-display::after {
+  background: var(--or);
+}
+
+html.dark body.partner-theme #shop.browsing #tabs button:not(.btn),
+html.dark body.partner-theme .filters button:not([aria-pressed="true"]) {
+  background: var(--night-card);
+}
+
+body.partner-theme .colors input:checked + span {
+  border-color: var(--partner);
+  background: var(--partner);
+  color: #fff;
+}
+
+body.partner-theme .models input:checked + span {
+  border-color: var(--partner);
+}
+
+/* Inutile de redire chez qui on est */
+body.partner-theme .partner-tag {
   display: none;
 }

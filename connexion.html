@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Mon compte - L'Atelier de Norel</title>
-  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;1,500&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <title>Mon compte - Norel</title>
+  <link href="https://fonts.googleapis.com/css2?family=Yellowtail&family=Playfair+Display:ital,wght@0,600;1,500&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
   
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="tailwind.css">
@@ -13,7 +13,7 @@
 <body class="bg-cream font-sans text-ink">
 <main class="mx-auto flex min-h-screen max-w-md flex-col justify-center gap-4 p-4">
   <a href="index.html" class="text-accent">Retour à la boutique</a>
-  <h1 class="font-display text-3xl">L'Atelier de Norel</h1>
+  <h1 class="brand brand-page">Norel</h1>
 
   <form id="authForm" class="card space-y-3">
     <h2 id="title" class="font-display text-2xl">Connexion</h2>
@@ -60,6 +60,15 @@
     <label class="flex gap-2"><input type="checkbox" data-reveal> Voir les mots de passe</label>
     <p id="recoveryMessage" role="alert" class="hidden"></p>
     <button class="btn w-full">Changer le mot de passe</button>
+  </form>
+
+  <form id="codeForm" class="hidden card space-y-3">
+    <h2 class="font-display text-2xl">Code de sécurité</h2>
+    <label class="block">Le code à 6 chiffres de ton application
+      <input id="code" class="field" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required>
+    </label>
+    <p id="codeMessage" role="alert" class="hidden"></p>
+    <button class="btn w-full">Valider</button>
   </form>
 
   <section id="session" class="hidden card space-y-3">

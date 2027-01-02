@@ -40,11 +40,14 @@ function renderHistory() {
   const cards = myOrders.filter(test).map((o) => `<details class="card order-fold" data-card="mine-${o.id}" ${String(o.id) === openedOrder ? 'open' : ''}>
     <summary>
       ${thumbOf(o.items.find((i) => i.photo) ?? {})}
-      <span class="min-w-0 flex-1"><span class="block font-semibold">${shortDate(o.created_at)} - ${o.total} F</span><span class="block text-xs">${esc(itemsText(o))}</span></span>
+      <span class="min-w-0 flex-1"><span class="block font-semibold">${shortDate(o.created_at)} à ${timeText(o.created_at)} - ${o.total} F</span><span class="block text-xs">${esc(itemsText(o))}</span></span>
       <span class="pill pill-${o.status}">${o.status === 'nouvelle' ? 'En attente' : STATUS_LABELS[o.status]}</span>
     </summary>
     <div class="space-y-2 pt-3">
       ${tracking(o)}
+      ${o.status === 'nouvelle' && /^Retrait :/.test(o.room) && (settings.my_place || settings.my_gps)
+    ? `<p class="text-sm">Où me trouver : ${esc(settings.my_place ?? '')} ${settings.my_gps ? `<a class="map-link" target="_blank" rel="noopener" href="${myMap()}">Voir sur la carte</a>` : ''}</p>` : ''}
+      ${orderMap(o) ? `<p class="text-sm">Ta position est jointe. <a class="map-link" target="_blank" rel="noopener" href="${esc(orderMap(o))}">Voir sur la carte</a></p>` : ''}
       <ul class="text-sm">${o.items.map((i) => `<li class="flex justify-between"><span>${i.qty} x ${esc(i.name)}${esc(colorOf(i))}</span><span>${i.qty * i.price} F</span></li>`).join('')}</ul>
       ${paymentPart(o)}
       <button type="button" class="btn-light w-full" data-receipt="${o.id}">Mon reçu</button>
@@ -54,6 +57,7 @@ function renderHistory() {
     </div>
   </details>`).join('');
   $('historyList').innerHTML = `${debt ? `<p class="balance balance-due">Ta dette<strong>${debt} F</strong></p>` : ''}
+    <p class="tap-hint">Touche une case pour voir la liste</p>
     <div class="squares">${tiles}</div>
     ${cards || '<p class="text-sm">Rien ici.</p>'}`;
   lucide.createIcons();
@@ -81,13 +85,13 @@ $('claimForm').addEventListener('submit', async (event) => {
   notify(sent ? 'Merci. Norel va vérifier.' : 'Noté. Reviens ici quand tu as envoyé.');
 });
 
-$('accountRoom').innerHTML = '<option value="">Aucune salle</option>' + ROOMS.map((r) => `<option>${r}</option>`).join('');
-
 $('accountBtn').addEventListener('click', async (event) => {
   if (!user) return;
   event.preventDefault();
   const profile = check(await db.from('profiles').select('*').eq('id', user.id).maybeSingle()) ?? user.user_metadata ?? {};
-  if (profile.room && !ROOMS.includes(profile.room)) $('accountRoom').add(new Option(profile.room));
+  $('accountRoom').innerHTML = '<option value="">Aucune salle</option>' + rooms.map((r) => `<option>${esc(r)}</option>`).join('');
+  if (profile.room && !rooms.includes(profile.room)) $('accountRoom').add(new Option(profile.room));
+  $('accountMessage').classList.add('hidden');
   $('accountName').value = profile.first_name ?? '';
   $('accountRoom').value = profile.room ?? '';
   $('accountAddress').value = profile.address ?? '';
@@ -99,30 +103,48 @@ $('accountBtn').addEventListener('click', async (event) => {
   $('accountDialog').showModal();
 });
 
+const accountError = (text) => {
+  $('accountMessage').textContent = text;
+  $('accountMessage').classList.remove('hidden');
+  $('accountMessage').scrollIntoView({ block: 'nearest' });
+};
+
 $('accountForm').addEventListener('submit', async (event) => {
   event.preventDefault();
+  $('accountMessage').classList.add('hidden');
   const profile = {
     first_name: $('accountName').value.trim(),
-    room: $('accountRoom').value,
+    room: $('accountRoom').value || null,
     address: $('accountAddress').value.trim() || null,
     phone: $('accountPhone').value.trim() || null
   };
-  if ($('accountPassword').value) {
-    const current = $('accountCurrent').value;
-    if (!current) return notify('Écris d\'abord ton mot de passe actuel.', true);
-    const { error } = await db.auth.signInWithPassword({ email: user.email, password: current });
-    if (error) return notify('Mot de passe actuel incorrect.', true);
+  // Le profil est enregistré d'abord : un mot de passe refusé ne fait pas perdre le numéro
+  const saved = await db.from('profiles').upsert({ id: user.id, ...profile });
+  if (saved.error) return accountError(`Profil non enregistré : ${saved.error.message}`);
+  if (!isAdmin) {
+    $('clientPhone').value = profile.phone ?? '';
+    $('address').value = profile.address ?? '';
+    setRoom(profile.room);
   }
-  if ($('accountPassword').value !== $('accountConfirm').value) {
-    return notify('Les deux nouveaux mots de passe sont différents.', true);
-  }
-  check(await db.from('profiles').upsert({ id: user.id, ...profile }));
   const email = $('accountEmail').value.trim();
   const password = $('accountPassword').value;
+  if (password) {
+    const current = $('accountCurrent').value;
+    if (!current) return accountError('Profil enregistré. Pour le mot de passe, écris d\'abord l\'actuel.');
+    if (password !== $('accountConfirm').value) return accountError('Les deux nouveaux mots de passe sont différents.');
+    const { error } = await db.auth.signInWithPassword({ email: user.email, password: current });
+    if (error) return accountError('Profil enregistré, mais le mot de passe actuel est incorrect.');
+    if (await needsCode()) {
+      const { data } = await db.auth.mfa.listFactors();
+      const code = prompt('Code de ton application de sécurité');
+      const verified = await db.auth.mfa.challengeAndVerify({ factorId: data.totp[0].id, code: String(code ?? '').trim() });
+      if (verified.error) return accountError('Code refusé, mot de passe inchangé.');
+    }
+  }
   const changes = { ...(email !== user.email ? { email } : {}), ...(password ? { password } : {}) };
   if (Object.keys(changes).length) {
     const { error } = await db.auth.updateUser(changes, { emailRedirectTo: new URL('index.html', location.href).href });
-    if (error) return notify(`Profil enregistré, mais : ${error.message}`, true);
+    if (error) return accountError(`Profil enregistré, mais : ${error.message}`);
   }
   $('accountDialog').close();
   if (!isAdmin) await refreshSession();

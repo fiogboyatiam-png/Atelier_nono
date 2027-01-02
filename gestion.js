@@ -24,9 +24,8 @@ function peopleList() {
 function personCard(p, open) {
   const name = p.name || 'Sans prénom';
   const a = p.account ?? {};
-  let phone = String(p.phone ?? '').replace(/\D/g, '');
-  if (phone.length === 8) phone = `228${phone}`;
-  const text = `Bonjour ${name}, ${p.due ? `il te reste ${p.due} F à régler. ` : ''}L'Atelier de Norel te remercie.`;
+  const phone = waNumber(p.phone);
+  const text = `Bonjour ${name}, ${p.due ? `il te reste ${p.due} F à régler. ` : ''}Norel te remercie.`;
   const active = p.orders.filter((o) => o.status !== 'annulée');
   const unpaid = p.orders.filter((o) => owed(o) > 0);
   const waiting = p.orders.filter((o) => o.status === 'nouvelle');
@@ -40,7 +39,7 @@ function personCard(p, open) {
     <div class="space-y-3 pt-3">
       <p class="text-sm">${[a.room, a.address, a.email, p.phone].filter(Boolean).map(esc).join(' - ') || 'Aucune information'}</p>
       <div class="actions small">
-        ${phone ? `<a class="btn-light text-center" href="tel:${esc(p.phone)}">Appeler</a>
+        ${phone ? `<a class="btn-light text-center" href="tel:+${phone}">Appeler</a>
         <a class="btn-light text-center" target="_blank" rel="noopener" href="https://wa.me/${phone}?text=${encodeURIComponent(text)}">WhatsApp</a>` : ''}
         ${phone ? `<button type="button" class="btn-light" data-mypos="${p.key}">Envoyer ma position</button>` : ''}
         ${p.due && p.userId ? `<button type="button" class="btn" data-debt-remind="${p.userId}">Envoyer un rappel</button>` : ''}
@@ -112,7 +111,7 @@ function renderRecaps() {
       <ul class="space-y-2">${rows}</ul>
       ${totalsList(p.items, p.budget)}
       <div class="actions small"><button type="button" class="btn-light" data-add-item="${p.id}">Ajouter un article</button>
-        <a class="btn-light text-center" target="_blank" rel="noopener" href="https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(recapMessage(p))}">Envoyer sur WhatsApp</a></div>
+        <a class="btn-light text-center" target="_blank" rel="noopener" href="https://wa.me/${shopNumber}?text=${encodeURIComponent(recapMessage(p))}">Envoyer sur WhatsApp</a></div>
       <div class="actions small">${bought ? '' : `<button type="button" class="btn" data-bought="${p.id}">J'ai acheté</button>
         <button type="button" class="btn-light" data-undo="${p.id}">Annuler ce récap</button>`}
         ${bought ? `<button type="button" class="btn-light" data-drop-recap="${p.id}">Supprimer ce récap</button>` : ''}</div>
@@ -264,15 +263,20 @@ async function dropRecap(id, restore) {
   await loadRecaps();
 }
 
+let greeted = false;
+
+// Un simple bonjour qui apparaît puis disparaît
 function greet() {
-  if (isAdmin) return;
+  if (isAdmin || greeted) return;
+  greeted = true;
   const hour = new Date().getHours();
   const name = $('firstName').value.trim();
-  const hello = hour < 12 ? 'Bonjour' : hour < 18 ? 'Bon après-midi' : 'Bonsoir';
-  const back = localStorage.getItem('visited');
-  $('welcome').innerHTML = `<strong>${hello}${name ? ` ${esc(name)}` : ''}</strong>
-    <span>${back ? 'Ravie de te revoir. Regarde ce qui est nouveau.' : 'Bienvenue à L\'Atelier de Norel. Fais comme chez toi.'}</span>`;
-  localStorage.setItem('visited', '1');
+  const hello = hour < 18 ? 'Bonjour' : 'Bonsoir';
+  // On attend la fin de l'écran d'ouverture pour que le bonjour soit vu
+  setTimeout(() => {
+    $('welcome').textContent = name ? `${hello} ${name}` : hello;
+    setTimeout(() => { $('welcome').textContent = ''; }, 3200);
+  }, Math.max(0, 2100 - performance.now()));
 }
 
 $('extraForm').addEventListener('submit', async (event) => {
@@ -351,12 +355,19 @@ function renderShowcase() {
 function renderToday() {
   const today = new Date().toDateString();
   const received = sum(orders.flatMap((o) => o.payments ?? []).filter((x) => new Date(x.at).toDateString() === today), (x) => x.amount);
-  const low = products.filter((p) => p.available && p.stock !== null && p.stock !== undefined && p.stock <= 2).length;
+  const running = products.filter((p) => p.available && p.stock !== null && p.stock !== undefined && p.stock <= 2)
+    .sort((a, b) => a.stock - b.stock);
+  const low = running.length;
+  $('lowStock').classList.toggle('hidden', !low);
+  $('lowStock').innerHTML = `<h3 class="font-display text-xl">Bientôt épuisés (2 pièces ou moins)</h3>
+    <ul class="space-y-2">${running.map((p) => `<li class="low-row">${photosOf(p)[0] ? `<img src="${esc(photosOf(p)[0])}" alt="" class="thumb-mini">` : ''}
+      <span class="min-w-0 flex-1"><strong>${esc(p.name)}</strong> <span class="pill pill-due">${p.stock === 0 ? 'Épuisé' : `Reste ${p.stock}`}</span></span>
+      <button type="button" class="btn-light" data-edit="${p.id}">Modifier</button></li>`).join('')}</ul>`;
   $('today').innerHTML = [
     ['current', 'bike', orders.filter((o) => o.status === 'nouvelle').length, 'à livrer', 'prep'],
     ['done', 'coins', `${received} F`, "reçus aujourd'hui", 'sales'],
     ['due', 'wallet', `${sum(orders, owed)} F`, 'on te doit', 'debts'],
-    ['stock', 'package', low, 'bientôt épuisés', 'products']
+    ['stock', 'package', low, low ? `bientôt épuisés : ${esc(running.slice(0, 2).map((p) => p.name).join(', '))}` : 'bientôt épuisé', 'products']
   ].map(([tone, icon, value, label, view]) => `<button type="button" class="today-tile square-${tone}" data-jump="${view}">
     <i data-lucide="${icon}"></i><strong>${value}</strong><span>${label}</span></button>`).join('');
   lucide.createIcons();
@@ -396,12 +407,15 @@ document.addEventListener('click', (event) => {
     renderProducts();
     flash(`#list-catalog [data-id="${data.see}"]`);
   }
-  if (data?.jump) document.querySelector(`[data-view="${data.jump}"]`).click();
+  if (data?.jump) {
+    document.querySelector(`[data-view="${data.jump}"]`).click();
+    if (data.jump === 'products') flash('#lowStock');
+  }
 });
 
 start().then(async () => {
   if (location.search === '?bienvenue') {
-    notify('Bienvenue ! Ton compte est créé. Bonne visite à L\'Atelier de Norel.');
+    notify('Bienvenue ! Ton compte est créé. Bonne visite à Norel.');
     history.replaceState(null, '', 'index.html');
   }
   greet();

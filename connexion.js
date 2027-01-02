@@ -2,6 +2,7 @@ const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 const $ = (id) => document.getElementById(id);
 let signup = false;
 let recovering = false;
+let factorId = '';
 
 const ERRORS = [
   [/invalid login/i, 'Email ou mot de passe incorrect.'],
@@ -36,9 +37,26 @@ function setMode(value) {
   $('password').autocomplete = signup ? 'new-password' : 'current-password';
 }
 
+// Compte avec double sécurité : le code du téléphone est demandé après le mot de passe
+async function needsCode() {
+  const { data } = (await db.auth.mfa?.getAuthenticatorAssuranceLevel()) ?? {};
+  if (data?.nextLevel !== 'aal2' || data.currentLevel === 'aal2') return false;
+  const factors = await db.auth.mfa.listFactors();
+  factorId = factors.data.totp[0].id;
+  return true;
+}
+
+function askCode() {
+  $('authForm').classList.add('hidden');
+  $('session').classList.add('hidden');
+  $('codeForm').classList.remove('hidden');
+  $('code').focus();
+}
+
 async function showSession() {
   const user = (await db.auth.getSession()).data.session?.user;
   if (recovering) return;
+  if (user && await needsCode()) return askCode();
   $('authForm').classList.toggle('hidden', !!user);
   $('session').classList.toggle('hidden', !user);
   if (!user) return;
@@ -66,15 +84,37 @@ $('authForm').addEventListener('submit', async (event) => {
   if (error) return notify(error.message, true);
   if (!data.session) return notify('Confirme ton email, puis connecte-toi.');
   if (signup) {
-    const saved = await db.from('profiles').upsert({ id: data.user.id, ...profile });
+    const saved = await db.from('profiles').upsert({ id: data.user.id, ...profile, room: profile.room || null });
     if (saved.error) return notify(saved.error.message, true);
   }
+  if (!signup && await needsCode()) return askCode();
   location.href = signup ? 'index.html?bienvenue' : 'index.html';
 });
 
-$('room').innerHTML = '<option value="">Aucune salle</option>'
-  + ROOMS.map((room) => `<option>${room}</option>`).join('')
-  + '<option value="other">Autre salle</option>';
+function fillRooms(rooms) {
+  $('room').replaceChildren(new Option('Aucune salle', ''), ...rooms.map((room) => new Option(room)), new Option('Autre salle', 'other'));
+}
+fillRooms(ROOMS);
+// Les salles réglées par Norel remplacent la liste de départ
+db.from('shop_settings').select('rooms').single().then(({ data }) => {
+  if (data?.rooms?.length) fillRooms(data.rooms);
+});
+
+$('codeForm').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const { error } = await db.auth.mfa.challengeAndVerify({ factorId, code: $('code').value.trim() });
+  if (error) {
+    $('codeMessage').textContent = 'Code refusé. Réessaie avec le code affiché maintenant.';
+    $('codeMessage').className = 'alert error';
+    return;
+  }
+  if (recovering) {
+    $('codeForm').classList.add('hidden');
+    $('recoveryForm').classList.remove('hidden');
+    return;
+  }
+  location.href = 'index.html';
+});
 
 $('room').addEventListener('change', () => {
   const other = $('room').value === 'other';
@@ -93,7 +133,10 @@ db.auth.onAuthStateChange((event) => {
   recovering = true;
   $('authForm').classList.add('hidden');
   $('session').classList.add('hidden');
-  $('recoveryForm').classList.remove('hidden');
+  setTimeout(async () => {
+    if (await needsCode()) return askCode();
+    $('recoveryForm').classList.remove('hidden');
+  });
 });
 
 $('forgotBtn').addEventListener('click', async () => {

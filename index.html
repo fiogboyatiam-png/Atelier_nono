@@ -6,8 +6,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Norel">
-  <title>L'Atelier de Norel</title>
-  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;1,500&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <title>Norel</title>
+  <link href="https://fonts.googleapis.com/css2?family=Yellowtail&family=Playfair+Display:ital,wght@0,600;1,500&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
   
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="tailwind.css">
@@ -17,12 +17,12 @@
   <script src="theme.js"></script>
 </head>
 <body class="bg-cream font-sans text-ink">
-<div class="splash" aria-hidden="true"><p>L'Atelier de Norel</p><span></span></div>
+<div class="splash" aria-hidden="true"><p class="brand">Norel</p><span></span></div>
 <header class="topbar">
   <div class="flex items-center gap-3">
     <span id="logo" class="logo"><i data-lucide="sparkles"></i></span>
     <div>
-      <h1 class="font-display text-xl sm:text-2xl">L'Atelier de Norel</h1>
+      <h1 class="brand">Norel</h1>
       <p id="tagline" class="tagline">Pains &amp; accessoires</p>
     </div>
   </div>
@@ -31,7 +31,8 @@
     <button id="adminBtn" class="btn hidden">Espace Norel</button>
     <button id="ordersBtn" type="button" class="btn hidden"><i data-lucide="receipt"></i> Mes commandes</button>
     <button id="bellBtn" type="button" class="btn-light bell hidden" aria-label="Notifications"><i data-lucide="bell"></i><span id="bellCount" class="bell-count hidden"></span></button>
-    <button id="favBtn" type="button" class="btn-light" data-tab="favoris" aria-label="Mes favoris"><i data-lucide="heart"></i></button>
+    <button id="homeBtn" type="button" class="btn-light on" data-home aria-label="Accueil"><i data-lucide="house"></i></button>
+    <button id="favBtn" type="button" class="btn-light" aria-label="Mes favoris"><i data-lucide="heart"></i></button>
     <button id="reviewsBtn" type="button" class="btn-light" aria-label="Avis des clients"><i data-lucide="star"></i></button>
     <button id="themeBtn" type="button" class="btn-light" aria-label="Mode clair ou sombre"><i data-lucide="moon"></i></button>
     <a id="accountBtn" href="connexion.html" class="btn-light account" aria-label="Mon compte"><i data-lucide="user"></i><span id="whoName"></span></a>
@@ -44,6 +45,8 @@
   <p id="message" role="status" class="hidden card text-sm"></p>
 
   <div id="shop" class="space-y-8">
+    <p id="tabsHint" class="tap-hint">Touche une rubrique pour l'ouvrir</p>
+    <nav id="tabs" class="tabs" aria-label="Rubriques"></nav>
     <p id="welcome" class="welcome"></p>
     <section class="hero">
       <h2><span id="heroTitle">L'art de la pause gourmande</span> <em id="heroAccent">&amp; des détails qui vous subliment.</em></h2>
@@ -54,17 +57,18 @@
       <div id="showcaseList"></div>
     </section>
 
+    <div id="dueBanner" class="hidden due-banner"></div>
     <p id="closedNote" class="hidden card text-center font-semibold"></p>
     <button id="installBtn" type="button" class="btn-light mx-auto block">Installer l'application</button>
     <p id="loyalty" class="hidden card text-center font-semibold"></p>
-    <ol class="steps">
-      <li><strong>1</strong>Choisis tes articles</li>
-      <li><strong>2</strong>Ouvre ton panier en bas</li>
-      <li><strong>3</strong>Valide ta commande</li>
-    </ol>
-    <div id="home" class="home"></div>
-
-    <nav id="tabs" class="tabs hidden"></nav>
+    <header id="partnerHead" class="hidden partner-head"></header>
+    <section id="referCard" class="hidden card space-y-2"></section>
+    <section id="sellCard" class="hidden card space-y-3">
+      <h3 class="font-display text-xl">Vends tes articles avec nous</h3>
+      <p>Tu fabriques ou tu vends quelque chose ? On peut le mettre sur ce site, avec ta propre partie à ton nom et à ta couleur.</p>
+      <p class="text-sm">Tu nous dis ce que tu vends, on en discute, et la boutique garde un pourcentage sur chaque vente.</p>
+      <button type="button" class="btn big w-full" data-sell>Proposer mes articles</button>
+    </section>
 
     <div id="news" class="space-y-2"></div>
 
@@ -127,11 +131,13 @@
         <button type="button" data-view="requests" aria-pressed="false"><i data-lucide="inbox"></i>Demandes<span id="requestCount"></span></button>
         <button type="button" data-view="messages" aria-pressed="false"><i data-lucide="megaphone"></i>Messages</button>
         <button type="button" data-view="reviews" aria-pressed="false"><i data-lucide="star"></i>Avis</button>
+        <button type="button" data-view="profiles" aria-pressed="false"><i data-lucide="users"></i>Profils</button>
       </div>
       <h3>Ma boutique</h3>
       <div class="menu">
         <button type="button" data-view="shopfront" aria-pressed="false"><i data-lucide="image"></i>Logo et vitrine</button>
         <button type="button" data-view="services" aria-pressed="false"><i data-lucide="handshake"></i>Services</button>
+        <button type="button" data-view="partners" aria-pressed="false"><i data-lucide="store"></i>Revendeurs</button>
       </div>
       <h3>Mon argent</h3>
       <div class="menu">
@@ -151,12 +157,15 @@
 
     <section id="view-orders" class="space-y-3">
       <div id="today" class="today"></div>
+      <p class="tap-hint">Touche un bouton pour voir les commandes</p>
       <div class="filters">
         <button type="button" data-filter="nouvelle" aria-pressed="true">À livrer</button>
         <button type="button" data-filter="unpaid" aria-pressed="false">Non payées</button>
         <button type="button" data-filter="claim" aria-pressed="false">Paiements à vérifier<span id="claimCount"></span></button>
+        <button type="button" data-filter="gps" aria-pressed="false">Avec position<span id="gpsCount"></span></button>
         <button type="button" data-filter="all" aria-pressed="false">Toutes</button>
       </div>
+      <button id="oldOrders" type="button" class="btn-light trash w-full hidden" data-cleanup="terminees"><i data-lucide="trash-2"></i> Supprimer les anciennes (livrées et payées)</button>
       <div id="adminOrders" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"></div>
     </section>
 
@@ -170,6 +179,29 @@
       </div>
       <input id="peopleSearch" type="search" class="field" placeholder="Chercher un nom ou un numéro" aria-label="Chercher une personne">
       <div id="debtList" class="space-y-3"></div>
+    </section>
+
+    <section id="view-profiles" class="hidden space-y-3">
+      <p id="accountCount" class="font-semibold"></p>
+      <input id="profileSearch" type="search" class="field" placeholder="Nom, email ou numéro" aria-label="Chercher un compte">
+      <div id="profileList" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"></div>
+    </section>
+
+    <section id="view-partners" class="hidden space-y-3">
+      <form id="partnerForm" class="card space-y-2">
+        <h3 id="partnerFormTitle" class="font-semibold">Nouveau revendeur</h3>
+        <input id="vId" type="hidden">
+        <label class="block">Nom<input id="vName" class="field" maxlength="40" required></label>
+        <label class="block">Petite phrase<input id="vSlogan" class="field" maxlength="80"></label>
+        <label class="block">Sa couleur<input id="vColor" type="color" class="field color-field" value="#8b5cc7"></label>
+        <label class="block">Sa photo ou son logo (facultatif)<input id="vPhoto" type="file" accept="image/*" class="field"></label>
+        <label class="block">Mon pourcentage sur chaque vente<input id="vPercent" type="number" min="0" max="100" step="0.5" class="field" value="10" required></label>
+        <label class="block">Son numéro (visible par toi seule)<input id="vPhone" type="tel" class="field" maxlength="20"></label>
+        <label class="flex gap-2"><input id="vOwn" type="checkbox" checked> Lui donner sa partie « chez lui » sur l'accueil</label>
+        <label class="flex gap-2"><input id="vVisible" type="checkbox" checked> Visible par les clients</label>
+        <div class="flex gap-2"><button class="btn">Enregistrer</button><button id="vReset" type="button" class="btn-light">Nouveau</button></div>
+      </form>
+      <div id="partnerList" class="grid gap-3 sm:grid-cols-2"></div>
     </section>
 
     <section id="view-requests" class="hidden"><div id="adminRequests" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"></div></section>
@@ -195,7 +227,11 @@
         <label class="block">Nombre d'articles dans le lot<input id="lotQty" type="number" min="1" step="1" class="field" required></label>
         <label class="block">Transport et emballage pour le lot en F<input id="lotExtra" type="number" min="0" step="1" class="field" value="0"></label>
         <label class="block">Prix vu chez les autres en F (facultatif)<input id="marketPrice" type="number" min="1" step="1" class="field"></label>
-        <label class="block">Type d'article<input id="priceKind" class="field" maxlength="30" placeholder="Bijoux, Foulards"></label>
+        <div>
+          <label class="block" for="priceKind">Type d'article</label>
+          <div class="filters kind-picks text-sm" data-kinds-for="priceKind"></div>
+          <input id="priceKind" class="field" maxlength="30" placeholder="Ou écris un nouveau : Bijoux, Foulards">
+        </div>
         <button class="btn w-full">Proposer des prix</button>
       </form>
       <div id="priceResult" class="space-y-2" aria-live="polite"></div>
@@ -210,6 +246,11 @@
       <label class="block">Catégorie
         <select id="pCategory" class="field" aria-label="Catégorie"></select>
       </label>
+      <div>
+        <label class="block" for="pKind">Sous-catégorie (facultatif)</label>
+        <div class="filters kind-picks text-sm" data-kinds-for="pKind"></div>
+        <input id="pKind" class="field" maxlength="30" placeholder="Ou écris une nouvelle : Bijoux, Foulards">
+      </div>
       <button id="pitchBtn" type="button" class="btn-light w-full">Écrire la description d'après la photo</button>
       <label class="block">Phrase accrocheuse (courte)
         <input id="pHook" class="field" maxlength="80" placeholder="Ex : La petite touche qui change tout">
@@ -228,6 +269,7 @@
       </label>
       <div id="photoList" class="flex flex-wrap gap-2"></div>
       <label class="flex gap-2"><input id="pChoose" type="checkbox" checked> Le client choisit une photo précise (chaque photo est un modèle)</label>
+      <label id="partnerField" class="hidden block">Article d'un revendeur ?<select id="pPartner" class="field"></select></label>
       <details id="moreFields" class="more">
         <summary>Options : prix d'achat, promotion, couleurs</summary>
         <div class="space-y-2 pt-2">
@@ -236,9 +278,6 @@
       </label>
       <label class="block">Ancien prix barré (seulement pour une promotion)
         <input id="pOldPrice" type="number" min="0" step="1" class="field" placeholder="Ancien prix barré, pour une promotion" aria-label="Ancien prix">
-      </label>
-      <label class="block">Sous-catégorie (ex : Pains, Bijoux)
-        <input id="pKind" class="field" maxlength="30" placeholder="Type : Bijoux, Foulards, Bandeaux" aria-label="Type d'article">
       </label>
       <label class="block">Couleurs, séparées par des virgules
         <input id="pColors" class="field" placeholder="Couleurs disponibles, séparées par des virgules" aria-label="Couleurs">
@@ -254,6 +293,7 @@
         <button id="newProduct" type="button" class="btn-light">Annuler</button>
       </div>
     </form>
+    <div id="lowStock" class="hidden card space-y-2"></div>
     <div id="adminProducts" class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"></div>
     </section>
 
@@ -359,6 +399,27 @@
     </section>
 
     <section id="view-settings" class="hidden space-y-3">
+      <form id="shopForm" class="card space-y-2">
+        <h3 class="font-semibold">Mon numéro, les salles, mon lieu</h3>
+        <label class="block">Mon numéro WhatsApp<input id="myNumber" type="tel" class="field" maxlength="20"></label>
+        <label class="block">Les salles, séparées par des virgules<textarea id="roomList" class="field" rows="2"></textarea></label>
+        <label class="block">Où me trouver (salle, repère)<input id="myPlace" class="field" maxlength="120" placeholder="Ex : salle N101, à midi"></label>
+        <label class="block">Mon point sur la carte (facultatif)<input id="myGps" class="field" maxlength="40" pattern="-?[0-9]+\.[0-9]+,-?[0-9]+\.[0-9]+" placeholder="Vide = aucun"></label>
+        <p class="text-sm">Les clients qui viennent récupérer voient ce lieu. Laisse vide pour ne rien montrer.</p>
+        <div class="actions"><button id="myGpsBtn" type="button" class="btn-light">Utiliser ma position actuelle</button><button class="btn">Enregistrer</button></div>
+      </form>
+      <div class="card space-y-2">
+        <h3 class="font-semibold">Sécurité de mon compte (double vérification)</h3>
+        <p id="mfaState" class="text-sm"></p>
+        <button id="mfaStart" type="button" class="btn w-full">Activer</button>
+        <div id="mfaBox" class="hidden space-y-2">
+          <p class="text-sm">1. Installe Google Authenticator (ou Microsoft Authenticator). 2. Scanne ce carré, ou recopie la clé. 3. Écris le code à 6 chiffres.</p>
+          <img id="mfaQr" alt="Code à scanner" class="mfa-qr">
+          <p class="text-sm">Clé : <code id="mfaSecret"></code></p>
+          <form id="mfaForm" class="flex gap-2"><input id="mfaCode" class="field" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="Code" aria-label="Code" required><button class="btn">Valider</button></form>
+        </div>
+        <button id="mfaStop" type="button" class="btn-light w-full hidden">Désactiver</button>
+      </div>
       <form id="toolsForm" class="card space-y-2">
         <h3 class="font-semibold">Heures limites et Mobile Money (vide = aucun)</h3>
         <label class="block">Commander avant, pour 14h30<input id="cutoffNoon" type="time" class="field"></label>
@@ -379,12 +440,13 @@
       <form id="extrasForm" class="card space-y-2">
         <h3 class="font-semibold">Fermeture et parrainage</h3>
         <label class="block">Message quand les commandes sont fermées<input id="closedMessage" class="field" maxlength="150" placeholder="Ex : De retour lundi"></label>
-        <label class="block">Bonus de parrainage en F (vide = pas de parrainage)<input id="referralBonus" type="number" min="0" step="1" class="field"></label>
+        <label class="block">Parrainage : réduction du parrain en % (vide = pas de parrainage)<input id="referralPercent" type="number" min="1" max="90" step="1" class="field" placeholder="Ex : 10"></label>
+        <label class="block">Achat minimum de l'ami, en une seule commande (F)<input id="referralMin" type="number" min="0" step="1" class="field" placeholder="500"></label>
         <button class="btn">Enregistrer</button>
       </form>
       <form id="ntfyForm" class="card space-y-2">
         <h3 class="font-semibold">Alerte sur mon téléphone, même site fermé</h3>
-        <p class="text-sm">Installe l'appli gratuite ntfy, touche « + » et colle le même code. Garde ce code pour toi.</p>
+        <p class="text-sm">ntfy est une appli gratuite qui fait sonner ton téléphone à chaque nouvelle commande ou demande, même quand le site est fermé. C'est facultatif. Installe-la, touche « + » et colle le même code que ci-dessous. Garde ce code pour toi.</p>
         <label class="block">Mon code secret<input id="ntfyTopic" class="field" minlength="12" maxlength="64" pattern="[A-Za-z0-9_\-]+" autocomplete="off"></label>
         <div class="actions"><button id="ntfyNew" type="button" class="btn-light">Créer un code</button><button class="btn">Enregistrer</button></div>
       </form>
@@ -423,8 +485,10 @@
     <textarea id="chatInput" class="field" rows="2" maxlength="300" placeholder="Pose ta question" aria-label="Message" required></textarea>
     <button class="btn">Envoyer</button>
   </form>
-  <button type="button" class="btn-light" data-mypos="norel">Envoyer ma position sur WhatsApp</button>
-  <a id="chatWa" class="btn-light block text-center" target="_blank" rel="noopener">Écrire sur WhatsApp</a>
+  <div class="chat-links">
+    <button type="button" class="btn-light" data-mypos="norel">Envoyer ma position</button>
+    <a id="chatWa" class="btn-light" target="_blank" rel="noopener">Écrire sur WhatsApp</a>
+  </div>
 </section>
 
 <dialog id="cartDialog" class="sheet">
@@ -454,10 +518,11 @@
     </div>
     <p id="modeInfo" class="hidden text-sm"></p>
     <div id="placeBox" class="place-box hidden">
-      <label class="block font-semibold">Lieu de livraison
+      <label id="addressLabel" class="block font-semibold">Lieu de livraison
         <input id="address" class="field" maxlength="75">
       </label>
       <button id="gpsBtn" type="button" class="btn w-full">Joindre ma position</button>
+      <a id="gpsPreview" class="map-link hidden" target="_blank" rel="noopener"></a>
       <p class="text-sm">Norel te trouve plus facilement sur la carte.</p>
     </div>
     <div id="slotFields" class="space-y-3">
@@ -559,6 +624,7 @@
     <label class="block">Nouveau mot de passe (vide = inchangé)<input id="accountPassword" type="password" class="field" minlength="8" autocomplete="new-password"></label>
     <label class="block">Confirme le nouveau mot de passe<input id="accountConfirm" type="password" class="field" autocomplete="new-password"></label>
     <label class="flex gap-2"><input type="checkbox" data-reveal> Voir les mots de passe</label>
+    <p id="accountMessage" role="alert" class="hidden alert error"></p>
     <button class="btn big w-full">Enregistrer</button>
     <button id="inviteBtn" type="button" class="btn-light w-full hidden">Inviter un ami</button>
     <button id="logoutBtn" type="button" class="btn-light w-full">Se déconnecter</button>
@@ -605,9 +671,18 @@
       <h2 class="font-display text-2xl">Ma demande</h2>
       <button type="button" data-close aria-label="Fermer"><i data-lucide="x"></i></button>
     </div>
-    <label class="block">Je veux<select id="rKind" class="field"><option value="acheter">Acheter quelque chose pour moi</option><option value="chercher">Chercher un produit</option><option value="autre">Un autre service</option></select></label>
-    <label class="block">Explique ta demande<textarea id="rBody" class="field" maxlength="500" rows="3" required></textarea></label>
-    <label class="block">Mon budget en F (facultatif)<input id="rBudget" type="number" min="0" step="1" class="field"></label>
+    <label class="block">Je veux<select id="rKind" class="field"><option value="acheter">Acheter quelque chose pour moi</option><option value="chercher">Chercher un produit</option><option value="autre">Un autre service</option><option value="vendre">Vendre mes articles sur le site</option></select></label>
+    <div id="sellFields" class="hidden space-y-3">
+      <label class="block">Nom de ta marque ou de ta boutique<input id="sBrand" class="field" maxlength="40"></label>
+      <label class="block">Ce que tu vends<input id="sType" class="field" maxlength="60" placeholder="Ex : sacs, bijoux, gâteaux"></label>
+      <label class="block">Combien d'articles à publier<input id="sCount" type="number" min="1" max="999" class="field"></label>
+      <label class="block">Tes prix (du moins cher au plus cher)<input id="sPrices" class="field" maxlength="40" placeholder="Ex : 500 à 3000 F"></label>
+      <label class="block">Combien de pièces tu as en stock<input id="sStock" class="field" maxlength="40" placeholder="Ex : 10, ou sur commande"></label>
+      <label class="flex gap-2"><input id="sOwn" type="checkbox" checked> Je veux ma propre partie sur le site</label>
+      <label class="block">Ma couleur préférée<input id="sColor" type="color" class="field color-field" value="#8b5cc7"></label>
+    </div>
+    <label class="block"><span id="rBodyLabel">Explique ta demande</span><textarea id="rBody" class="field" maxlength="500" rows="3" required></textarea></label>
+    <label id="budgetField" class="block">Mon budget en F (facultatif)<input id="rBudget" type="number" min="0" step="1" class="field"></label>
     <label class="block">Prénom<input id="rName" class="field" maxlength="60" required></label>
     <label class="block">Numéro de téléphone<input id="rPhone" type="tel" class="field" minlength="8" maxlength="20" required></label>
     <button class="btn w-full" value="wa">Envoyer et m'écrire sur WhatsApp</button>
@@ -644,10 +719,11 @@
 
 <dialog id="installDialog" class="sheet space-y-3">
   <div class="flex items-center justify-between">
-    <h2 class="font-display text-2xl">Installer sur mon téléphone</h2>
+    <h2 class="font-display text-2xl">Installer l'application</h2>
     <button type="button" data-close aria-label="Fermer"><i data-lucide="x"></i></button>
   </div>
-  <ol id="installSteps" class="install-steps"></ol>
+  <button id="installNow" type="button" class="btn big w-full hidden">Installer maintenant</button>
+  <div id="installSteps" class="space-y-3"></div>
 </dialog>
 
 <dialog id="shareDialog" class="sheet space-y-3">
@@ -657,6 +733,17 @@
   </div>
   <p id="shareStatus"></p>
   <a id="shareLink" class="btn big hidden block text-center" target="_blank" rel="noopener">Envoyer sur WhatsApp</a>
+</dialog>
+
+<dialog id="receiptDialog" class="sheet space-y-3">
+  <div class="flex items-center justify-between">
+    <h2 class="font-display text-2xl">Envoyer le reçu</h2>
+    <button type="button" data-close aria-label="Fermer"><i data-lucide="x"></i></button>
+  </div>
+  <label class="block">Numéro<input id="receiptPhone" type="tel" class="field" maxlength="20"></label>
+  <label class="block">Note à ajouter (facultatif)<textarea id="receiptNote" class="field" rows="3" maxlength="200" lang="fr" spellcheck="true"></textarea></label>
+  <a id="receiptWa" class="btn big block text-center" target="_blank" rel="noopener">Envoyer dans son WhatsApp</a>
+  <button id="receiptImage" type="button" class="btn-light w-full">Partager le reçu en image</button>
 </dialog>
 
 <dialog id="viewer" class="sheet space-y-3">

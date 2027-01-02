@@ -27,9 +27,16 @@ const HELP = {
   products: 'Ajoute ou modifie tes articles. « Masquer » retire un article de la vente sans le supprimer.',
   messages: 'Publie une annonce visible par tous, ou réponds aux discussions des clients.',
   buy: 'Écris le prix des lots, puis ton budget.',
+  partners: 'Les articles des autres, vendus sur ton site. Ton pourcentage est calculé à chaque commande.',
+  profiles: 'Tous les comptes clients et tes revendeurs.',
   shopfront: 'Change le slogan, les rubriques et leurs photos.',
   settings: 'Fixe la dette maximale, ton lieu de retrait et tes zones de livraison.'
 };
+let shopNumber = WHATSAPP_NUMBER;
+let rooms = ROOMS;
+let showRead = false;
+let beforeFavorites = '';
+const dismissed = new Set(JSON.parse(localStorage.getItem('dismissed') || '[]'));
 let botLog = [];
 let human = false;
 let editingPhotos = [];
@@ -63,7 +70,12 @@ function notify(text, failed = false) {
   $('message').textContent = text;
   $('message').classList.remove('hidden');
   $('message').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  // Le message s'en va tout seul, ou d'un toucher
+  clearTimeout(notify.timer);
+  notify.timer = setTimeout(() => $('message').classList.add('hidden'), failed ? 12000 : 5000);
 }
+
+$('message').addEventListener('click', () => $('message').classList.add('hidden'));
 
 function check({ data, error }) {
   if (error) {
@@ -93,6 +105,7 @@ function productCard(p, list) {
       <div class="badges">${p.old_price > p.price ? '<span class="promo">Promo</span>' : ''}${isNew ? '<span class="promo new">Nouveau</span>' : ''}</div>
     </div>
     <h3 class="font-semibold clamp">${esc(p.name)}</h3>
+    ${partnerTag(p)}
     ${p.hook ? `<p class="hook clamp">${esc(p.hook)}</p>` : ''}
     <p class="price">${p.old_price > p.price ? `<s>${p.old_price} F</s> ` : ''}<strong>${p.price} F</strong></p>
     ${p.choose_photo !== false && photos.length > 1 ? `<fieldset class="models"><legend class="text-xs font-semibold">Choisis ton modèle</legend>${photos.map((url, i) => `<label><input type="radio" name="${list}-model-${p.id}" value="${esc(url)}" data-index="${i}" ${i ? '' : 'checked'}><span><img src="${esc(url)}" alt="Modèle ${i + 1}">${i + 1}</span></label>`).join('')}</fieldset>` : ''}
@@ -109,6 +122,7 @@ function productCard(p, list) {
 async function loadProducts() {
   products = check(await db.from('products').select('*').order('price'));
   renderProducts();
+  renderKindPicks();
 }
 
 function shopItems(items) {
@@ -184,7 +198,7 @@ async function loadReviews() {
 async function share(id) {
   const p = products.find((x) => x.id === id);
   const url = new URL(`index.html?article=${id}`, location.href).href;
-  const text = `${p.name} à ${p.price} F chez L'Atelier de Norel`;
+  const text = `${p.name} à ${p.price} F chez Norel`;
   if (navigator.share) {
     await navigator.share({ title: p.name, text, url }).catch(() => {});
   } else {
@@ -210,14 +224,15 @@ async function loadServices() {
     ${item.price_label ? `<p class="font-semibold text-accent">${esc(item.price_label)}</p>` : ''}
     ${action}
   </article>`;
-  $('serviceList').innerHTML = services.map((item) => card(item, `<a class="btn block text-center" target="_blank" rel="noopener" href="https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(`Bonjour, je suis intéressé par le service : ${item.title}`)}">Demander</a>`)).join('') || '<p class="text-sm">Bientôt disponible.</p>';
+  $('serviceList').innerHTML = services.map((item) => card(item, `<a class="btn block text-center" target="_blank" rel="noopener" href="https://wa.me/${shopNumber}?text=${encodeURIComponent(`Bonjour, je suis intéressé par le service : ${item.title}`)}">Demander</a>`)).join('') || '<p class="text-sm">Bientôt disponible.</p>';
   $('adminServices').innerHTML = services.map((item) => card(item, `<button type="button" class="btn-light w-full" data-unservice="${item.id}">Supprimer</button>`)).join('') || '<p>Aucun service publié.</p>';
 }
 
 function renderProducts() {
   const visible = products.filter((p) => p.available);
   for (const list of ['catalog', 'favoris']) {
-    let items = visible.filter((p) => (list === 'favoris' ? favorites.has(p.id) : p.category === tab));
+    let items = visible.filter((p) => (list === 'favoris' ? favorites.has(p.id)
+      : tab.startsWith('partner-') ? `partner-${p.partner_id}` === tab : p.category === tab));
     if (list === 'catalog') items = shopItems(items);
     const empty = list === 'favoris' ? 'Touche le cœur d\'un article pour le retrouver ici.' : 'Bientôt disponible.';
     $('list-' + list).innerHTML = items.map((p) => productCard(p, list)).join('') || `<p class="text-sm">${empty}</p>`;
@@ -258,6 +273,11 @@ function renderCart() {
         total -= discount;
         lines.push(`<li class="flex justify-between py-1"><span>Bonus (${SECTIONS[key].label})</span><span>-${discount} F</span></li>`);
       }
+      const referral = Math.round(amount * nextReferral() / 100);
+      if (referral) {
+        total -= Math.min(referral, amount - discount);
+        lines.push(`<li class="flex justify-between py-1"><span>Parrainage -${nextReferral()} %</span><span>-${Math.min(referral, amount - discount)} F</span></li>`);
+      }
     }
   }
   const fee = count ? zoneFee() : 0;
@@ -295,13 +315,14 @@ function applyMode() {
   $('roomFields').classList.toggle('hidden', mode !== 'salle');
   $('zoneFields').classList.toggle('hidden', mode !== 'livraison');
   $('slotFields').classList.toggle('hidden', mode === 'livraison');
-  $('placeBox').classList.toggle('hidden', !written);
+  $('placeBox').classList.toggle('hidden', mode === 'retrait');
+  $('addressLabel').classList.toggle('hidden', !written);
   $('address').placeholder = mode === 'autre' ? 'Où veux-tu recevoir ta commande ?' : 'Repère pour te trouver';
   
   $('modeInfo').classList.toggle('hidden', mode !== 'retrait');
-  $('modeInfo').textContent = settings.pickup_place
-    ? `Retrait : ${settings.pickup_place} ${settings.pickup_time ?? ''}`
-    : 'Tu viens récupérer ta commande à l\'horaire choisi.';
+  const where = [settings.pickup_place || settings.my_place, settings.pickup_time].filter(Boolean).join(' ');
+  $('modeInfo').innerHTML = `${where ? `Retrait : ${esc(where)}` : 'Tu viens récupérer ta commande à l\'horaire choisi.'}
+    ${settings.my_gps ? `<a class="map-link" target="_blank" rel="noopener" href="${myMap()}">Voir sur la carte</a>` : ''}`;
   $('room').required = mode === 'salle';
   $('slot').required = mode !== 'livraison';
   $('otherSlot').required = mode !== 'livraison' && $('slot').value === 'other';
@@ -374,18 +395,67 @@ async function loadSections() {
   renderSections();
 }
 
+// La rubrique échange sa place avec sa voisine, puis tout est renuméroté
+async function moveSection(id, step) {
+  const list = Object.values(SECTIONS);
+  const from = list.findIndex((x) => x.id === id);
+  const to = from + step;
+  if (from < 0 || to < 0 || to >= list.length) return;
+  [list[from], list[to]] = [list[to], list[from]];
+  for (const [index, x] of list.entries()) {
+    const position = (index + 1) * 10;
+    if (x.position !== position) check(await db.from('sections').update({ position }).eq('id', x.id));
+  }
+  await loadSections();
+}
+
+$('adminSections').addEventListener('click', async (event) => {
+  const button = event.target.closest('[data-move]');
+  if (!button) return;
+  button.disabled = true;
+  try {
+    await moveSection(button.dataset.move, Number(button.dataset.step));
+  } catch {
+    button.disabled = false;
+  }
+});
+
 function renderSections() {
   const open = Object.values(SECTIONS).filter((x) => x.visible);
-  const choice = (id, label, subtitle, icon, image) => `<button type="button" data-choose="${id}">
-    ${image ? `<img src="${esc(image)}" alt="" class="cover">` : `<i data-lucide="${icon}"></i>`}
-    <strong>${esc(label)}</strong><span>${esc(subtitle)}</span></button>`;
-  $('home').innerHTML = open.map((x) => choice(x.id, x.label, x.subtitle ?? '', 'shopping-bag', x.image_url)).join('')
-    + choice('services', 'Mes services', 'À la demande', 'handshake');
-  $('tabs').innerHTML = [...open.map((x) => [x.id, x.label]), ['services', 'Services']]
-    .map(([id, label]) => `<button type="button" class="${id === tab ? 'btn' : 'btn-light'}" data-tab="${id}">${esc(label)}</button>`).join('');
-  $('adminSections').innerHTML = Object.values(SECTIONS).map((x) => `<article class="card space-y-2">
+  // Le menu du haut montre toutes les rubriques dès l'accueil
+  // Chaque rubrique a sa porte : la photo choisie, sinon un dessin
+  const icon = (id, label) => {
+    if (id === 'services') return 'concierge-bell';
+    if (id === 'parrainage') return 'gift';
+    if (id === 'vendre' || id.startsWith('partner-')) return 'store';
+    return /pain|douceur|g[aâ]teau|choco/i.test(label) ? 'croissant' : 'shopping-bag';
+  };
+  const door = (id, label, url) => `<span class="door">${url ? `<img src="${esc(url)}" alt="">` : `<i data-lucide="${icon(id, label)}"></i>`}</span>`;
+  const button = ([id, label, image]) => `<button type="button" class="${id === tab ? 'btn' : 'btn-light'}" data-tab="${id}">${door(id, label, image)}<span>${esc(label)}</span></button>`;
+  $('tabs').innerHTML = [...open.map((x) => [x.id, x.label, x.image_url]),
+      ...partners.filter((p) => p.visible && p.own_page).map((p) => [`partner-${p.id}`, p.name, p.image_url])]
+    .map(button).join('');
+  // Les services et les propositions sont rangés à part des articles
+  $('extraTabs').innerHTML = '<h2>Besoin d\'autre chose ?</h2>' + [
+    ['services', 'Services'],
+    ...(settings.referral_percent && !isAdmin ? [['parrainage', 'Inviter un ami']] : []),
+    ...(partnersReady && !isAdmin ? [['vendre', 'Vendre avec nous']] : [])
+  ].map(button).join('');
+  // Au-delà de six rubriques, l'accueil en montre cinq et un bouton pour le reste
+  const count = $('tabs').children.length;
+  $('tabs').classList.toggle('many', count > 6);
+  if (count > 6) {
+    const open = $('tabs').classList.contains('all');
+    $('tabs').insertAdjacentHTML('beforeend', `<button type="button" class="more-tabs" data-more aria-expanded="${open}">
+      <span class="door"><i data-lucide="layout-grid"></i></span><span data-more-label>${open ? 'Réduire' : `Voir tout (+${count - 5})`}</span></button>`);
+  }
+  $('adminSections').innerHTML = Object.values(SECTIONS).map((x, index, all) => `<article class="card space-y-2">
     ${x.image_url ? `<img src="${esc(x.image_url)}" alt="" class="cover">` : ''}
     <p class="font-semibold">${esc(x.label)} ${x.visible ? '' : '(masquée)'}</p>
+    <div class="grid grid-cols-2 gap-2">
+      <button type="button" class="btn-light" data-move="${x.id}" data-step="-1" ${index ? '' : 'disabled'}>&#8593; Monter</button>
+      <button type="button" class="btn-light" data-move="${x.id}" data-step="1" ${index < all.length - 1 ? '' : 'disabled'}>&#8595; Descendre</button>
+    </div>
     <button type="button" class="btn w-full" data-edit-section="${x.id}">Modifier</button>
     <button type="button" class="btn-light w-full" data-drop-section="${x.id}">Supprimer</button>
   </article>`).join('');
@@ -398,24 +468,91 @@ function resetSectionForm() {
   $('sectionFormTitle').textContent = 'Nouvelle rubrique';
 }
 
+const PANES = ['catalog', 'services', 'favoris', 'referCard', 'sellCard'];
+
+$('tabs').addEventListener('click', (event) => {
+  const more = event.target.closest('[data-more]');
+  if (!more) return;
+  const open = $('tabs').classList.toggle('all');
+  more.setAttribute('aria-expanded', open);
+  more.querySelector('[data-more-label]').textContent = open ? 'Réduire' : `Voir tout (+${$('tabs').children.length - 6})`;
+});
+
+// Des flèches montrent qu'il reste des rubriques d'un côté ou de l'autre
+const tabsWrap = document.createElement('div');
+tabsWrap.className = 'tabs-bar';
+const tabsBar = $('tabs');
+tabsBar.replaceWith(tabsWrap);
+
+const [tabsPrev, tabsNext] = [-1, 1].map((direction) => {
+  const arrow = document.createElement('button');
+  arrow.type = 'button';
+  arrow.className = 'tabs-arrow';
+  arrow.hidden = true;
+  arrow.textContent = direction < 0 ? '\u2039' : '\u203a';
+  arrow.setAttribute('aria-label', direction < 0 ? 'Rubriques précédentes' : 'Rubriques suivantes');
+  arrow.addEventListener('click', () => $('tabs').scrollBy({ left: direction * $('tabs').clientWidth * 0.7, behavior: 'smooth' }));
+  return arrow;
+});
+tabsWrap.append(tabsPrev, tabsBar, tabsNext);
+const extraTabs = document.createElement('nav');
+extraTabs.id = 'extraTabs';
+extraTabs.className = 'extra-tabs';
+extraTabs.setAttribute('aria-label', 'Services et propositions');
+tabsWrap.after(extraTabs);
+
+function updateArrows() {
+  const bar = $('tabs');
+  tabsPrev.hidden = bar.scrollLeft <= 4;
+  tabsNext.hidden = bar.scrollLeft >= bar.scrollWidth - bar.clientWidth - 4;
+}
+
+$('tabs').addEventListener('scroll', updateArrows, { passive: true });
+window.addEventListener('resize', updateArrows);
+
+// La rubrique choisie reste visible dans la ligne qui glisse
+function centerTab() {
+  const bar = $('tabs');
+  const current = bar.querySelector('[data-tab].btn');
+  if (current) bar.scrollLeft = current.offsetLeft - (bar.clientWidth - current.offsetWidth) / 2;
+  setTimeout(updateArrows);
+}
+
 function showTab(name) {
   tab = name;
   kind = '';
-  const pane = SECTIONS[name] ? 'catalog' : name;
+  const pane = SECTIONS[name] || name.startsWith('partner-') ? 'catalog'
+    : { parrainage: 'referCard', vendre: 'sellCard' }[name] ?? name;
   animate($(pane), 'enter');
-  $('home').classList.add('hidden');
-  $('tabs').classList.remove('hidden');
+  $('shop').classList.add('browsing');
+  $('shop').classList.toggle('extra-page', ['services', 'parrainage', 'vendre'].includes(name));
+  $('favBtn').classList.toggle('on', name === 'favoris');
+  $('homeBtn').classList.remove('on');
+  renderPartnerHead();
   $('search').value = '';
   renderProducts();
-  for (const id of ['catalog', 'services', 'favoris']) $(id).classList.toggle('hidden', id !== pane);
+  for (const id of PANES) $(id).classList.toggle('hidden', id !== pane);
   document.querySelectorAll('[data-tab]').forEach((b) => {
     b.className = b.dataset.tab === name ? 'btn' : 'btn-light';
   });
+  centerTab();
+  window.scrollTo?.({ top: 0 });
+}
+
+function goHome() {
+  tab = '';
+  $('shop').classList.remove('browsing', 'extra-page');
+  $('favBtn').classList.remove('on');
+  $('homeBtn').classList.add('on');
+  for (const id of PANES) $(id).classList.add('hidden');
+  renderPartnerHead();
+  document.querySelectorAll('[data-tab]').forEach((b) => { b.className = 'btn-light'; });
+  window.scrollTo?.({ top: 0 });
 }
 
 async function loadChat() {
   chats = user ? check(await db.from('chat_messages').select('*').order('created_at')) : [];
-  const bubble = (m) => `<p class="bubble ${m.from_admin === isAdmin ? 'mine' : ''}">${esc(m.body)}</p>`;
+  const bubble = (m) => `<p class="bubble ${m.from_admin === isAdmin ? 'mine' : ''}">${m.request_id ? '<small>Sur une demande</small> ' : ''}${esc(m.body)}</p>`;
   if (!isAdmin) {
     const local = botLog.map((m) => `<p class="bubble ${m.mine ? 'mine' : ''}">${esc(m.body)}</p>`);
     $('chatLog').innerHTML = '<p class="bubble">Bonjour, pose ta question ou touche un bouton.</p>'
@@ -447,8 +584,16 @@ function selectedRoom() {
   return $('room').value === 'other' ? $('otherRoom').value.trim() : $('room').value;
 }
 
+function fillRooms() {
+  const chosen = selectedRoom();
+  $('room').innerHTML = '<option value="">Salle</option>'
+    + rooms.map((r) => `<option>${esc(r)}</option>`).join('')
+    + '<option value="other">Autre salle</option>';
+  if (chosen) setRoom(chosen);
+}
+
 function setRoom(room) {
-  const known = ROOMS.includes(room);
+  const known = rooms.includes(room);
   $('room').value = !room ? '' : known ? room : 'other';
   $('otherRoom').value = known ? '' : room || '';
   $('room').dispatchEvent(new Event('change'));
@@ -470,7 +615,8 @@ async function loadMessages() {
   allMessages = messages;
   renderNotifications();
   const visible = messages.filter((m) => m.section === tab && !m.user_id);
-  $('news').innerHTML = visible.map((m) => notice(m)).join('');
+  $('news').innerHTML = visible.filter((m) => !dismissed.has(String(m.id)))
+    .map((m) => notice(m, TONES[m.tone].title, `<button type="button" class="notice-delete" data-dismiss="${m.id}" aria-label="Fermer"><i data-lucide="x"></i></button>`)).join('');
   lucide.createIcons();
   if (!isAdmin) return;
   $('messageLabel').textContent = `Message aux clients : ${SECTIONS[section].label}`;
@@ -521,9 +667,15 @@ function renderNotifications() {
     notices.push({ id: `msg-${m.id}`, go: 'mine', target: String(myOrders.find((o) => owed(o) > 0)?.id), tone: 'bad', title: 'Rappel de Norel', body: m.body });
   }
   const reply = chats.at(-1);
-  if (reply?.from_admin) notices.push({ id: `chat-${reply.id}`, go: 'chat', tone: 'info', title: 'Norel t\'a répondu', body: reply.body });
+  if (reply?.from_admin) {
+    notices.push({ id: `chat-${reply.id}`, go: reply.request_id ? 'services' : 'chat', target: String(reply.request_id), tone: 'info', title: 'Norel t\'a répondu', body: reply.body });
+  }
+  notices.push(...dueNotices());
   for (const r of requests.filter((x) => x.reply || x.status !== 'nouvelle')) {
     notices.push({ id: `answer-${r.id}-${r.status}-${r.reply}`, go: 'services', target: String(r.id), tone: 'info', title: `Ta demande est ${r.status === 'nouvelle' ? 'lue' : r.status}`, body: r.reply || r.body });
+  }
+  if (nextReferral()) {
+    notices.push({ id: `referral-${user.id}-${myFriends.filter((f) => f.rewarded).length}`, go: '', tone: 'good', title: 'Parrainage réussi', body: `Tu as ${nextReferral()} % sur ton prochain achat.` });
   }
   for (const b of bonuses.filter((x) => x.user_id === user.id && x.remaining > 0)) {
     notices.push({ id: `bonus-${b.id}`, go: '', tone: 'good', title: 'Tu as un bonus', body: `${b.remaining} F offerts sur ta prochaine commande.` });
@@ -536,7 +688,10 @@ function showNotices() {
   const unread = notices.filter((n) => !seen.has(n.id)).length;
   $('bellCount').textContent = unread;
   $('bellCount').classList.toggle('hidden', !unread);
-  const items = [...notices].sort((x, y) => seen.has(x.id) - seen.has(y.id)).map((n) => {
+  $('bellBtn').classList.toggle('ringing', unread > 0);
+  const old = notices.length - unread;
+  const items = notices.filter((n) => showRead || !seen.has(n.id))
+    .sort((x, y) => seen.has(x.id) - seen.has(y.id)).map((n) => {
     const read = seen.has(n.id);
     return `<div class="notice notice-${n.tone} ${read ? 'read' : 'unread'}">
       <button type="button" class="notice-open" ${n.go ? `data-open="${esc(n.id)}"` : `data-read="${esc(n.id)}"`}>
@@ -544,9 +699,10 @@ function showNotices() {
       ${read ? '<span class="text-xs">Lu</span>' : `<button type="button" class="btn-light text-xs" data-read="${esc(n.id)}">Marquer lu</button>`}
     </div>`;
   }).join('');
-  $('bellList').innerHTML = items
+  $('bellList').innerHTML = (items
     ? `${unread ? '<button type="button" class="btn-light w-full" data-readall>Tout marquer comme lu</button>' : ''}${items}`
-    : '<p>Rien de nouveau.</p>';
+    : '<p>Rien de nouveau.</p>')
+    + (old ? `<button type="button" class="btn-light w-full" data-showread>${showRead ? 'Cacher les lues' : `Voir les lues (${old})`}</button>` : '');
 }
 
 function tracking(order) {
@@ -563,6 +719,11 @@ const momoBlock = () => [['TMoney', settings.momo], ['Flooz', settings.flooz]]
 
 async function loadSettings() {
   settings = check(await db.from('shop_settings').select('*').single());
+  shopNumber = settings.whatsapp || WHATSAPP_NUMBER;
+  rooms = settings.rooms?.length ? settings.rooms : ROOMS;
+  fillRooms();
+  fillShopForm();
+  $('chatWa').href = `https://wa.me/${shopNumber}`;
   for (const [id, key] of [['tagline', 'tagline'], ['heroTitle', 'hero_title'], ['heroAccent', 'hero_accent'], ['heroText', 'hero_text']]) {
     if (settings[key] != null) $(id).textContent = settings[key];
     $(id + 'Input').value = $(id).textContent;
@@ -584,7 +745,8 @@ async function loadSettings() {
   $('floozInput').value = settings.flooz ?? '';
   $('doneMomo').innerHTML = momoBlock();
   $('closedMessage').value = settings.closed_message ?? '';
-  $('referralBonus').value = settings.referral_bonus ?? '';
+  $('referralPercent').value = settings.referral_percent ?? '';
+  $('referralMin').value = settings.referral_min ?? 500;
   $('closedNote').textContent = settings.closed_message ?? '';
   $('closedNote').classList.toggle('hidden', settings.is_open || !settings.closed_message);
   renderModes();
@@ -618,14 +780,14 @@ function orderCard(o) {
   const rest = o.total - o.amount_paid;
   const pending = o.status === 'nouvelle';
   const delivered = o.status === 'livrée';
-  const place = /^(Retrait|Autre lieu|Livraison) :/.test(o.room) ? placeText(o.room) : `Salle : ${o.room}`;
+  const place = /^(Retrait|Autre lieu|Livraison) :/.test(o.room) ? placeText(o.room) : `Salle : ${placeText(o.room)}`;
   const button = (attribute, label, style = 'btn-light') => `<button type="button" class="${style}" ${attribute}>${label}</button>`;
   const main = pending
     ? button(`data-order="${o.id}" data-state="livrée"`, 'Marquer livrée', 'btn big')
       + button(`data-way="${o.id}"`, o.on_way ? 'Client prévenu' : "J'arrive")
     : delivered && rest > 0
       ? button(`data-full="${o.id}"`, `Argent reçu (${rest} F)`, 'btn big') + button(`data-pay="${o.id}"`, 'Payé en partie')
-      : '';
+      : delivered ? button(`data-erase="${o.id}"`, 'Supprimer (livrée et payée)', 'btn-light trash') : '';
   const claim = o.claim_method && rest > 0 ? `<div class="claim">
     <p>${o.claim_sent === false ? 'Compte payer' : 'Dit avoir envoyé'} par <strong>${METHODS[o.claim_method]}</strong>${o.claim_ref ? ` (réf. ${esc(o.claim_ref)})` : ''}. ${o.claim_sent === false ? 'Pas encore envoyé.' : 'Vérifie ton téléphone.'}</p>
     <div class="actions">${button(`data-full="${o.id}"`, 'Argent reçu', 'btn')}${button(`data-noclaim="${o.id}"`, 'Rien reçu')}</div></div>` : '';
@@ -642,11 +804,12 @@ function orderCard(o) {
       <span class="avatar">${esc(o.customer_name.charAt(0).toUpperCase())}</span>
       <div class="min-w-0 flex-1">
         <p class="text-lg font-semibold">${esc(o.customer_name)}</p>
-        <p class="text-xs">${shortDate(o.created_at)}${o.user_id ? '' : ' - sans compte'}</p>
+        <p class="text-xs">${shortDate(o.created_at)} à ${timeText(o.created_at)}${o.user_id ? '' : ' - sans compte'}</p>
       </div>
       <span class="pill pill-${o.status}">${STATUS_LABELS[o.status]}</span>
     </header>
-    <p class="where"><strong>${esc(place)}</strong><span>${esc(o.recess_slot)}</span>${o.phone ? `<span>${esc(o.phone)}</span>` : ''}</p>
+    <p class="where"><strong>${esc(place)}</strong><span>${esc(o.recess_slot)}</span>${o.phone ? `<span>${esc(phoneText(o.phone))}</span>` : ''}</p>
+    ${positionLine(o)}
     <ul class="lines">${o.items.map((i) => `<li>${thumbOf(i)}<span>${i.qty} x ${esc(i.name)}${esc(colorOf(i))}</span><strong>${i.qty * i.price} F</strong></li>`).join('')}</ul>
     <p class="total"><span>Total</span><strong>${o.total} F</strong></p>
     ${delivered || o.amount_paid ? `<p class="pill ${rest > 0 ? 'pill-due' : 'pill-livrée'}">${rest > 0 ? `Reste ${rest} F` : 'Payée'}${methods ? ` - ${methods}` : ''}</p>` : ''}
@@ -654,7 +817,7 @@ function orderCard(o) {
     ${o.note && pending ? `<p class="bubble">${esc(o.note)}</p>` : ''}
     ${pending && rest > 0 && o.pay_choice && !o.claim_method ? `<p class="pill pill-nouvelle">Paiera ${PAY_CHOICES[o.pay_choice]}</p>` : ''}
     ${promiseText(o)}
-    ${deliveryTools(o, `Bonjour ${o.customer_name}, c'est L'Atelier de Norel, au sujet de ta commande de ${o.total} F.`)}
+    ${deliveryTools(o, `Bonjour ${o.customer_name}, c'est Norel, au sujet de ta commande de ${o.total} F.`)}
     ${main ? `<div class="actions">${main}</div>` : ''}
     <details class="more"><summary>Autres actions</summary><div class="actions small">${other}</div></details>
   </article>`;
@@ -677,11 +840,7 @@ function renderPrep() {
     const tiles = [...totals].map(([name, { photo, qty }]) => `<figure class="tile">
       ${photo ? `<img src="${esc(photo)}" alt="">` : `<span class="no-photo">${esc(name.charAt(0))}</span>`}
       <strong>${qty}</strong><figcaption>${esc(name)}</figcaption></figure>`).join('');
-    const drops = list.map((o) => `<li class="drop">
-      <div class="min-w-0 flex-1"><p class="font-semibold">${esc(o.customer_name)}</p><p class="text-sm">${esc(prepBy === 'place' ? o.recess_slot : placeText(o.room))}</p>
-        <p>${payState(o)}</p>${deliveryTools(o, `Bonjour ${o.customer_name}, j'arrive avec ta commande.`)}
-        <p class="chips">${o.items.filter((i) => i.pid).map((i) => `<span>${i.qty} ${esc(i.name)}${esc(colorOf(i))}</span>`).join('')}</p></div>
-      <button type="button" class="btn" data-order="${o.id}" data-state="livrée">Livrée</button></li>`).join('');
+    const drops = personDrops(list);
     return `<article class="card space-y-3">
       <header class="slot"><h3 class="font-display text-xl">${esc(slot)}</h3><span class="pill pill-nouvelle">${list.length} commande(s)</span></header>
       <div class="tiles">${tiles}</div>
@@ -692,9 +851,13 @@ function renderPrep() {
     ${[['slot', 'Par horaire'], ['place', 'Liste de livraison par lieu']].map(([key, label]) => `<button type="button" data-prep="${key}" aria-pressed="${key === prepBy}">${label}</button>`).join('')}</div>`);
   const unpaid = orders.filter((o) => owed(o) > 0);
   if (unpaid.length) {
-    $('prepList').insertAdjacentHTML('beforeend', `<article class="card space-y-2"><h3 class="font-display text-xl">Livrées, pas encore payées</h3>
-      <ul>${unpaid.map((o) => `<li class="drop"><div class="min-w-0 flex-1"><p class="font-semibold">${esc(o.customer_name)}</p><p>${payState(o)}</p></div>
-        <button type="button" class="btn" data-full="${o.id}">Encaisser</button></li>`).join('')}</ul></article>`);
+    $('prepList').insertAdjacentHTML('beforeend', `<article class="card due-box space-y-3"><h3 class="font-display text-xl">Livrées, pas encore payées (${unpaid.length})</h3>
+      <ul class="space-y-3">${unpaid.map((o) => `<li class="due-row">
+        <p class="due-head"><strong>${esc(o.customer_name)}</strong><strong>${o.total - o.amount_paid} F</strong></p>
+        <p class="text-sm">${esc(itemsText(o))} - ${shortDate(o.created_at)}</p>
+        ${promiseText(o)}
+        <button type="button" class="btn big w-full" data-full="${o.id}">Encaisser</button>
+        ${contactLinks(o.phone, `Bonjour ${o.customer_name}, il te reste ${o.total - o.amount_paid} F à régler. Merci.`)}</li>`).join('')}</ul></article>`);
   }
 }
 
@@ -748,7 +911,11 @@ function renderAdmin() {
   }).join('');
 
   const shown = mine.filter((o) => filter === 'all'
-    || (filter === 'unpaid' ? owed(o) > 0 : filter === 'claim' ? o.claim_method && o.amount_paid < o.total : o.status === filter));
+    || (filter === 'gps' ? o.status === 'nouvelle' && orderMap(o)
+      : filter === 'unpaid' ? owed(o) > 0 : filter === 'claim' ? o.claim_method && o.amount_paid < o.total : o.status === filter));
+  const located = mine.filter((o) => o.status === 'nouvelle' && orderMap(o)).length;
+  $('gpsCount').textContent = located ? ` (${located})` : '';
+  $('oldOrders').classList.toggle('hidden', !orders.some((o) => o.status === 'livrée' && o.amount_paid >= o.total));
   $('adminOrders').innerHTML = shown.slice(0, 100).map(orderCard).join('') || '<p>Aucune commande ici.</p>';
 
   renderPrep();
@@ -785,6 +952,27 @@ function renderPhotoList() {
     </figure>`).join('');
 }
 
+// Les sous-catégories déjà créées se choisissent d'un toucher
+function renderKindPicks() {
+  document.querySelectorAll('[data-kinds-for]').forEach((box) => {
+    const input = $(box.dataset.kindsFor);
+    const inSection = input.id === 'pKind' ? products.filter((p) => p.category === $('pCategory').value) : products;
+    const kinds = [...new Set(inSection.map((p) => p.kind).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+    box.innerHTML = kinds.map((k) => `<button type="button" data-pick="${esc(k)}" aria-pressed="${plain(k) === plain(input.value.trim())}">${esc(k)}</button>`).join('');
+  });
+}
+
+document.addEventListener('click', (event) => {
+  const pick = event.target.closest('[data-pick]');
+  if (!pick) return;
+  const input = $(pick.closest('[data-kinds-for]').dataset.kindsFor);
+  input.value = input.value.trim() === pick.dataset.pick ? '' : pick.dataset.pick;
+  renderKindPicks();
+});
+
+for (const id of ['pKind', 'priceKind']) $(id).addEventListener('input', renderKindPicks);
+$('pCategory').addEventListener('change', renderKindPicks);
+
 function resetProductForm() {
   editingPhotos = [];
   renderPhotoList();
@@ -793,16 +981,21 @@ function resetProductForm() {
   $('moreFields').open = false;
   $('pId').value = '';
   $('formTitle').textContent = 'Nouveau produit';
+  fillPartnerSelect();
   $('pCategory').innerHTML = Object.values(SECTIONS)
     .map((x) => `<option value="${x.id}">${esc(x.label)}</option>`).join('');
   $('pCategory').value = section;
+  renderKindPicks();
 }
 
 function showAdmin(visible) {
+  // L'espace vendeuse garde les couleurs de la boutique
+  partnerTheme(visible ? '' : partners.find((p) => `partner-${p.id}` === tab)?.color);
   $('admin').classList.toggle('hidden', !visible);
   $('shop').classList.toggle('hidden', visible);
   $('chatBtn').classList.toggle('hidden', visible);
   $('favBtn').classList.toggle('hidden', visible);
+  $('homeBtn').classList.toggle('hidden', visible);
   $('chat').classList.add('hidden');
   if (visible) $('cartBar').classList.add('hidden');
 }
@@ -812,6 +1005,11 @@ async function refreshSession() {
   isAdmin = user ? check(await db.rpc('is_admin')) === true : false;
   $('adminBtn').classList.toggle('hidden', !isAdmin);
   showWho(isAdmin ? 'Norel' : '');
+  if (user && !isAdmin && await needsCode()) {
+    location.href = 'connexion.html?code';
+    return;
+  }
+  await renderReferral();
   if (!user || isAdmin) return;
   const saved = check(await db.from('profiles').select('*').eq('id', user.id).maybeSingle());
   const profile = saved ?? user.user_metadata;
@@ -834,11 +1032,11 @@ function watch() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, async ({ eventType, new: order }) => {
       if (isAdmin) {
         if (eventType === 'INSERT') {
-          const text = `Nouvelle commande de ${order.customer_name} (${order.room}) : ${order.total} F`;
+          const text = `Nouvelle commande de ${order.customer_name} (${placeText(order.room)}) : ${order.total} F`;
           notify(text);
           if (window.Notification?.permission === 'granted') {
             try {
-              new Notification("L'Atelier de Norel", { body: text });
+              new Notification('Norel', { body: text });
             } catch (error) {
               console.warn(error);
             }
@@ -851,7 +1049,7 @@ function watch() {
           notify(text);
           if (window.Notification?.permission === 'granted') {
             try {
-              new Notification("L'Atelier de Norel", { body: text });
+              new Notification('Norel', { body: text });
             } catch (error) {
               console.warn(error);
             }
@@ -914,7 +1112,8 @@ $('productForm').addEventListener('submit', async (event) => {
       available: $('pAvailable').checked,
       stock: $('pStock').value === '' ? null : Number($('pStock').value),
       kind: $('pKind').value.trim() || null,
-      choose_photo: $('pChoose').checked
+      choose_photo: $('pChoose').checked,
+      ...(partnersReady ? { partner_id: Number($('pPartner').value) || null } : {})
     };
     row.old_price = $('pOldPrice').value === '' ? null : Number($('pOldPrice').value);
     row.colors = $('pColors').value.split(',').map((c) => c.trim()).filter(Boolean);
@@ -971,7 +1170,7 @@ $('orderForm').addEventListener('submit', async (event) => {
     const payChoice = $('payChoice').value;
     const args = {
       p_name: name,
-      p_room: room,
+      p_room: mode === 'salle' && position ? `${room.slice(0, 35)} ${position}` : room,
       p_slot: slot,
       p_mode: mode,
       p_phone: phone || null,
@@ -986,7 +1185,7 @@ $('orderForm').addEventListener('submit', async (event) => {
     if (placed.error?.code === 'PGRST202') placed = await db.rpc('place_order', args);
     const order = check(placed);
     const text = [
-      `*Nouvelle commande* - L'Atelier de Norel`,
+      `*Nouvelle commande* - Norel`,
       '',
       `*Client :* ${name}`,
       `*Réception :* ${placeText(order.place)}`,
@@ -998,7 +1197,7 @@ $('orderForm').addEventListener('submit', async (event) => {
       '',
       `*Total : ${order.total} F*`
     ].join('\n');
-    $('waLink').href = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(text)}`;
+    $('waLink').href = `https://wa.me/${shopNumber}?text=${encodeURIComponent(text)}`;
     cart.clear();
     setPosition('');
     renderCart();
@@ -1105,6 +1304,19 @@ document.addEventListener('click', async (event) => {
     check(await db.from('reviews').delete().eq('id', data.unreview));
     await loadReviews();
   }
+  if ('home' in data) {
+    goHome();
+    await loadMessages();
+  }
+  if (data.dismiss) {
+    dismissed.add(data.dismiss);
+    localStorage.setItem('dismissed', JSON.stringify([...dismissed].slice(-100)));
+    await loadMessages();
+  }
+  if ('showread' in data) {
+    showRead = !showRead;
+    showNotices();
+  }
   if (data.tab || data.choose) {
     showTab(data.tab || data.choose);
     await loadMessages();
@@ -1193,7 +1405,7 @@ document.addEventListener('click', async (event) => {
     }
     $('viewHelp').textContent = HELP[data.view];
       $('viewHelp').classList.toggle('hidden', !HELP[data.view]);
-    const global = ['price', 'reviews', 'settings', 'prep', 'services', 'shopfront', 'buy', 'requests', 'cleanup', 'debts'].includes(data.view);
+    const global = ['price', 'reviews', 'settings', 'prep', 'services', 'shopfront', 'buy', 'requests', 'cleanup', 'debts', 'partners', 'profiles'].includes(data.view);
     $('sectionTabs').classList.toggle('hidden', global);
     $('summary').classList.toggle('hidden', data.view !== 'orders');
     const main = ['orders', 'prep', 'products', 'debts'].includes(data.view);
@@ -1258,10 +1470,12 @@ document.addEventListener('click', async (event) => {
     $('pAvailable').checked = p.available;
     $('pStock').value = p.stock ?? '';
     $('pKind').value = p.kind ?? '';
+    renderKindPicks();
     $('pCost').value = costs.get(p.id) ?? '';
     $('pChoose').checked = p.choose_photo !== false;
     $('pOldPrice').value = p.old_price ?? '';
     $('pColors').value = (p.colors ?? []).join(', ');
+    $('pPartner').value = p.partner_id ?? '';
     editingPhotos = photosOf(p);
     renderPhotoList();
     $('productForm').scrollIntoView({ behavior: 'smooth' });
@@ -1276,10 +1490,6 @@ document.addEventListener('click', async (event) => {
 });
 
 $('newProduct').addEventListener('click', resetProductForm);
-
-$('room').innerHTML = '<option value="">Salle</option>'
-  + ROOMS.map((r) => `<option>${r}</option>`).join('')
-  + '<option value="other">Autre salle</option>';
 
 $('room').addEventListener('change', () => {
   const other = $('room').value === 'other';
@@ -1325,7 +1535,6 @@ $('guestBtn').addEventListener('click', () => {
 $('themeBtn').addEventListener('click', toggleTheme);
 $('chatBtn').addEventListener('click', () => $('chat').classList.toggle('hidden'));
 $('chatClose').addEventListener('click', () => $('chat').classList.add('hidden'));
-$('chatWa').href = `https://wa.me/${WHATSAPP_NUMBER}`;
 $('chatForm').addEventListener('submit', async (event) => {
   event.preventDefault();
   const question = $('chatInput').value.trim();
@@ -1471,6 +1680,7 @@ async function start() {
   await loadProducts();
   renderCart();
   await loadSettings();
+  await loadPartners();
   await refreshSession();
   renderLoyalty();
   await loadMessages();
